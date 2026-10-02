@@ -11,4 +11,4 @@
 
 ## 目录清单
 
-（暂空，等第一个仓库）
+- `livecanvas/` — 2026-10-02 引入，pilot_001 v3 迭代用（Remotion 工程起点 + Emil Kowalski 系动效方法论；Live Photo 封装部分 macOS-only 未用）。使用记录见《短视频动画技术参考.md》。

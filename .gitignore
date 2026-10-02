@@ -17,3 +17,7 @@ desktop.ini
 # 视频线：外部技术仓库克隆区（各有自己的 .git，不跟踪；登记见 信息收集制作项目/GitHub仓库汇总.md）
 juya-video/vendor/*
 !juya-video/vendor/README.md
+
+# 视频线 v3：Remotion 工程依赖与渲染产物
+node_modules/
+juya-video/pilot_001_高铁/v3_remotion/out/

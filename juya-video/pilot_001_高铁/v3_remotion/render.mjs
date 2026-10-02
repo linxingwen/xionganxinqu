@@ -12,8 +12,8 @@ const browserExecutable = process.env.LIVECANVAS_BROWSER || process.env.LIVECHAR
 const composition = await selectComposition({serveUrl, id: 'XiongShangV3', browserExecutable});
 const common = {composition, serveUrl, browserExecutable};
 
-// QC 抽帧：各卡代表时刻（秒）+ 运镜中段（t≈10.5s 线路南飞中）
-const qcSecs = [4, 9.5, 10.8, 13.5, 17.5, 24, 32.5, 38.5, 43.2, 50, 59];
+// QC 抽帧：各卡代表时刻（秒）+ 运镜中段（t≈10.5s 线路南飞中）；15.2s=数字滚完的收尾态，53.5s=三卡齐
+const qcSecs = [4, 9.5, 10.8, 15.2, 17.5, 24, 32.5, 38.5, 43.2, 53.5, 59];
 const qcFrames = qcSecs.map(s => Math.round(s * composition.fps));
 
 await renderMedia({...common, codec: 'h264', pixelFormat: 'yuv420p', crf: 16, concurrency: 3, outputLocation: path.join(out, 'v3.mp4')});

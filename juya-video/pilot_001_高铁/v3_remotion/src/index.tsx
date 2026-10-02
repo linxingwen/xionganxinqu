@@ -65,7 +65,7 @@ const Brand: React.FC<{t: number}> = ({t}) => (
   <div style={{position: 'absolute', top: 110, left: 0, right: 0, textAlign: 'center', fontSize: 34, fontWeight: 700, letterSpacing: 14, color: 'rgba(255,255,255,.92)', opacity: 0.92 * seg(t, 0.1, 0.7)}}>淀 边 儿 生 活</div>
 );
 const Footer: React.FC<{t: number}> = ({t}) => (
-  <div style={{position: 'absolute', bottom: 120, left: 0, right: 0, textAlign: 'center', fontSize: 26, letterSpacing: 3, color: 'rgba(255,255,255,.72)', opacity: 0.72 * seg(t, 0.2, 0.8)}}>淀边儿生活整理 · 以官方发布为准</div>
+  <div style={{position: 'absolute', bottom: 80, left: 0, right: 0, textAlign: 'center', fontSize: 26, letterSpacing: 3, color: 'rgba(255,255,255,.85)', opacity: 0.85 * seg(t, 0.2, 0.8)}}>淀边儿生活整理 · 以官方发布为准</div>
 );
 const Pill: React.FC<{children: React.ReactNode; p: number; dy?: number}> = ({children, p, dy = 30}) => (
   <span style={{display: 'inline-block', border: '3px solid rgba(255,255,255,.85)', borderRadius: 999, padding: '14px 44px', fontSize: 40, fontWeight: 700, letterSpacing: 6, opacity: p, transform: `translateY(${(1 - p) * dy}px)`}}>{children}</span>
@@ -75,8 +75,8 @@ const Pill: React.FC<{children: React.ReactNode; p: number; dy?: number}> = ({ch
 const Progress: React.FC = () => {
   const f = useCurrentFrame();
   return (
-    <div style={{position: 'absolute', top: 0, left: 0, right: 0, height: 7, background: 'rgba(255,255,255,.14)'}}>
-      <div style={{height: '100%', width: `${(f / DUR) * 100}%`, background: '#ffd9a0', opacity: 0.85}}/>
+    <div style={{position: 'absolute', top: 0, left: 0, right: 0, height: 7, background: 'rgba(255,255,255,.25)'}}>
+      <div style={{height: '100%', width: `${(f / DUR) * 100}%`, background: '#ffd9a0', opacity: 0.95}}/>
     </div>
   );
 };
@@ -138,32 +138,36 @@ const Scene2: React.FC<{t: number}> = ({t}) => {
   const tip = pointAt(route2, p);
   // 相机关键帧：全景 → 推近雄安 → 跟随线路南飞 → 拉回全景
   const sA = 0.94 + 0.06 * segM(t, 0, 0.7);
-  const zoom = 1 + 0.5 * segM(t, 0.7, 1.3);          // → 1.5
+  const zoom = 1 + 0.55 * segM(t, 0.7, 1.3);         // → 1.55
   const trackCam = pointAt(route2, Math.max(0, p - 0.025));
   const cxZ = route2[0][0], cyZ = route2[0][1];
   const k1 = segM(t, 0.7, 1.3), k2 = segM(t, 1.3, 4.2), k3 = segM(t, 4.2, 5.0);
   const camX = interpolate(k2, [0, 1], [cxZ, trackCam[0]], clamp);
   const camY = interpolate(k2, [0, 1], [cyZ, trackCam[1]], clamp);
   const finalCx = interpolate(k2, [0, 1], [trackCam[0], 540], clamp);
-  const finalCy = interpolate(k2, [0, 1], [trackCam[1], 930], clamp);
-  let s = sA; let cx = 540 + (cxZ - 540) * k1, cy = 930 + (cyZ - 930) * k1;
+  const finalCy = interpolate(k2, [0, 1], [trackCam[1], 780], clamp);
+  let s = sA + (zoom - sA) * k1; let cx = 540 + (cxZ - 540) * k1, cy = 780 + (cyZ - 780) * k1;
   // 跟随段：中心=相机点，结尾向全景中心过渡
   if (k2 > 0) { s = zoom - 0.32 * k2 * k2; cx = camX; cy = camY; }
   if (k3 > 0) { const e = k3; s = (zoom - 0.32) + (1.0 - (zoom - 0.32)) * e; cx = finalCx + (cx - finalCx) * (1 - e); cy = finalCy + (cy - finalCy) * (1 - e); }
   const AX = 540, AY = 780;
   const tx = AX - cx * s, ty = AY - cy * s;
+  const ctxLab = Math.max(0, Math.min(1, 1 - (s - 1) * 10)); // 推近时远景参照城市退场（最西的郑州放大后必然出画，需在出画前淡尽），拉回后重现
   const statsP = segE(t, 5.2, 6.1);
   return (
     <>
       <div style={{position: 'absolute', left: 0, right: 0, top: 150, textAlign: 'center', fontSize: 80, fontWeight: 900, letterSpacing: 4, opacity: segE(t, 0.2, 0.9) * (1 - seg(t, 0.7, 1.0)) * seg(t, 4.4, 4.9)}}>雄安 → 商丘</div>
       <svg width={W} height={H} style={{position: 'absolute', inset: 0}}>
+        <defs><clipPath id="s2safe" clipPathUnits="userSpaceOnUse"><rect x={0} y={455} width={W} height={965}/></clipPath></defs>
+        {/* 安全区裁剪：地图限制在 y 455–1420，运镜时不压顶部数据卡/底部字幕区 */}
+        <g clipPath="url(#s2safe)">
         <g transform={`translate(${tx} ${ty}) scale(${s})`}>
           {[['gx1', CTX2.beijing, CTX2.shijiazhuang], ['gx2', CTX2.shijiazhuang, CTX2.zhengzhou], ['jh1', CTX2.beijing, CTX2.jinan], ['jh2', CTX2.jinan, CTX2.xuzhou]].map(([id, a, b], i) => {
             const [ax, ay] = a as [number, number], [bx, by] = b as [number, number];
             return <line key={id as string} x1={ax} y1={ay} x2={bx} y2={by} stroke="rgba(255,255,255,.28)" strokeWidth={4} strokeDasharray="2 14" opacity={seg(t, 0.3 + i * 0.08, 1.0 + i * 0.08)}/>;
           })}
           {([['北京', CTX2.beijing, -110, -16], ['石家庄', CTX2.shijiazhuang, -124, 8], ['郑州', CTX2.zhengzhou, -92, 30], ['济南', CTX2.jinan, 22, -14], ['徐州', CTX2.xuzhou, 22, -20]] as [string, [number, number], number, number][]).map(([n, [x, y], dx, dy]) => (
-            <g key={n} opacity={seg(t, 0.4, 1.1)}>
+            <g key={n} opacity={seg(t, 0.4, 1.1) * ctxLab}>
               <circle cx={x} cy={y} r={8} fill="rgba(255,255,255,.5)"/>
               <text x={x + dx} y={y + dy} fontSize={28} fill="rgba(255,255,255,.65)">{n}</text>
             </g>
@@ -185,6 +189,7 @@ const Scene2: React.FC<{t: number}> = ({t}) => {
           })}
           {/* 列车光点：贴着线头飞行（装饰） */}
           <circle cx={tip[0]} cy={tip[1]} r={10} fill="#fff" opacity={0.9 * seg(t, 1.2, 1.5) * (1 - seg(t, 4.2, 4.5))} style={{filter: 'drop-shadow(0 0 6px rgba(255,255,255,.9))'}}/>
+        </g>
         </g>
       </svg>
       <div style={{position: 'absolute', left: 90, right: 90, top: 270, ...card, padding: '22px 20px 24px', textAlign: 'center', opacity: statsP, transform: `translateY(${(1 - statsP) * 40}px)`}}>
@@ -289,28 +294,34 @@ const Scene6: React.FC<{t: number}> = ({t}) => {
   const bx = CTX6.beijing[0], by = CTX6.beijing[1];
   let s = 1 + 0.28 * k1 * (1 - k2);
   let cx = 540 + (bx - 540) * k1, cy = 640 + (by - 640) * k1;
-  if (k2 > 0) { const e = k2; cx = cx + (tip[0] - cx) * e * 0.9; cy = cy + (tip[1] - cy) * e * 0.9; s = (1 + 0.28) - 0.28 * e; }
+  if (k2 > 0) { const e = k2; cx = cx + (tip[0] - cx) * e * 0.35; cy = cy + (tip[1] - cy) * e * 0.9; s = (1 + 0.28) - 0.28 * e; }
+  cx = Math.min(660, Math.max(420, cx)); // 横向钳制：参照城市标签不出左右边缘
   if (k3 > 0) { s = 1; cx = 540 + (cx - 540) * (1 - k3); cy = 820 + (cy - 820) * (1 - k3); }
+  const ctxLab = Math.max(0, Math.min(1, 1 - (s - 1) * 10)); // 推近时远景参照城市退场，拉回后重现（北京为推近焦点不淡出）
   const AX = 540, AY = 800;
   const stampP = spring({frame: Math.max(0, (t - 6.6) * 30), fps: 30, config: {damping: 11, stiffness: 160}, durationInFrames: 30});
   return (
     <>
-      <div style={{position: 'absolute', left: 0, right: 0, top: 170, textAlign: 'center', fontSize: 62, fontWeight: 900, letterSpacing: 4, opacity: segE(t, 0.2, 0.9) * (1 - seg(t, 0.2, 0.6) * 0) * segE(t, 0.2, 0.9)}}>京广与京沪之间，补上了这一纵</div>
+      <div style={{position: 'absolute', left: 0, right: 0, top: 170, textAlign: 'center', fontSize: 62, fontWeight: 900, letterSpacing: 4, opacity: segE(t, 0.2, 0.9)}}>京广与京沪之间，补上了这一纵</div>
       <svg width={W} height={H} style={{position: 'absolute', inset: 0}}>
+        <defs><clipPath id="s6safe" clipPathUnits="userSpaceOnUse"><rect x={0} y={290} width={W} height={1140}/></clipPath></defs>
+        {/* 安全区裁剪：地图限制在 y 290–1430，运镜时标签不压字幕区 */}
+        <g clipPath="url(#s6safe)">
         <g transform={`translate(${AX - cx * s} ${AY - cy * s}) scale(${s})`}>
           <polyline points={poly([CTX6.beijing, CTX6.shijiazhuang, CTX6.zhengzhou])} fill="none" stroke="rgba(255,255,255,.4)" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" opacity={seg(t, 0.4, 1.1)}/>
           <polyline points={poly([CTX6.beijing, CTX6.jinan, CTX6.xuzhou])} fill="none" stroke="rgba(255,255,255,.4)" strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" opacity={seg(t, 0.65, 1.35)}/>
           <polyline points={poly(jg6)} fill="none" stroke="rgba(0,0,0,.25)" strokeWidth={15} strokeLinecap="round" strokeLinejoin="round" opacity={0.85 * seg(t, 1.4, 1.8)}/>
           <polyline points={poly(jg6)} fill="none" stroke="#ffd9a0" strokeWidth={11} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={2000} strokeDashoffset={2000 * (1 - p)}/>
           {([['石家庄', CTX6.shijiazhuang, -124, 8], ['郑州', CTX6.zhengzhou, -92, 44], ['济南', CTX6.jinan, 22, -14], ['徐州', CTX6.xuzhou, 22, 40]] as [string, [number, number], number, number][]).map(([n, [x, y], dx, dy]) => (
-            <g key={n} opacity={seg(t, 0.5, 1.2)}><circle cx={x} cy={y} r={8} fill="rgba(255,255,255,.5)"/><text x={x + dx} y={y + dy} fontSize={28} fill="rgba(255,255,255,.65)">{n}</text></g>
+            <g key={n} opacity={seg(t, 0.5, 1.2) * ctxLab}><circle cx={x} cy={y} r={8} fill="rgba(255,255,255,.5)"/><text x={x + dx} y={y + dy} fontSize={28} fill="rgba(255,255,255,.65)">{n}</text></g>
           ))}
           <g opacity={seg(t, 0.5, 1.2)}><circle cx={bx} cy={by} r={10} fill="rgba(255,255,255,.85)"/><text x={bx - 20} y={by - 24} fontSize={30} fill="rgba(255,255,255,.85)" textAnchor="end">北京</text></g>
           <g opacity={seg(p, 0.30, 0.38)}><circle cx={route6[0][0]} cy={route6[0][1]} r={11} fill="#ffca7a"/><text x={route6[0][0] - 20} y={route6[0][1] - 26} fontSize={32} fontWeight={900} fill="#fff" textAnchor="end">雄安</text></g>
-          <g opacity={seg(p, 0.95, 1)}><circle cx={route6[15][0]} cy={route6[15][1]} r={11} fill="#ffca7a"/><text x={route6[15][0] + 22} y={route6[15][1] + 44} fontSize={32} fontWeight={900} fill="#fff">商丘</text></g>
+          <g opacity={seg(p, 0.95, 1)}><circle cx={route6[15][0]} cy={route6[15][1]} r={11} fill="#ffca7a"/><text x={route6[15][0] + 26} y={route6[15][1] + 54} fontSize={32} fontWeight={900} fill="#fff">商丘</text></g>
           <text x={240} y={600} fontSize={34} fill="rgba(255,255,255,.75)" opacity={seg(t, 1.2, 1.8)}>京广通道</text>
           <text x={840} y={720} fontSize={34} fill="rgba(255,255,255,.75)" opacity={seg(t, 1.5, 2.1)}>京沪通道</text>
           <text x={640} y={1110} fontSize={36} fontWeight={900} fill="#ffd9a0" opacity={seg(t, 4.6, 5.3)}>京港高铁</text>
+        </g>
         </g>
       </svg>
       <div style={{position: 'absolute', left: 170, right: 170, top: 1270, ...card, padding: '28px 30px', textAlign: 'center', opacity: Math.min(1, stampP * 1.2), transform: `rotate(-2deg) scale(${0.9 + 0.1 * stampP})`}}>

@@ -28,7 +28,8 @@
 
 ## 全局纪律
 
-- **git 拓扑**：根目录本身不是 git 仓库；四个子目录中 `信息收集制作项目/` 和 `juya-news-card/`（有 GitHub 远程）各自独立 git 跟踪，`新区笔记/`、`juya-video/` 未版本化（误删无恢复）。
+- **git 拓扑**：根目录是 git 仓库（`main` → 私密远程 `github.com/linxingwen/xionganxinqu`，跟踪 `新区笔记/` + `juya-video/` 源文件；渲染帧 `frames_*/` 与嵌套仓库在 `.gitignore` 排除）。`信息收集制作项目/`（远程 `linxingwen/-`）和 `juya-news-card/`（远程 `JupiterFeng/juya-news-card`）各有独立 git 跟踪，不受根仓库管理。
+- **凭据坑**：这台机器的 GitHub 凭据在 GCM 里，`git push/fetch` 正常；但 shell 里用 GNU `timeout` 包 `git credential fill` 会拿空/旧凭据，且凭据管理器里另存有一个已失效的旧版 PAT——API 调用遇到 401 时优先怀疑这个。
 - 各子项目的"只增不覆盖/手工区勿碰"边界以其自己的说明文件为准，跨线操作前先核对。
 - 所有面向用户/读者的内容用简体中文。
 - Windows + Git Bash：路径含中文和 `+`，shell 命令中路径必须加引号；终端显示中文乱码是显示问题，文件本身 UTF-8，用 Read 工具读。

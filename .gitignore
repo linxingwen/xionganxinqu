@@ -20,4 +20,4 @@ juya-video/vendor/*
 
 # 视频线 v3：Remotion 工程依赖与渲染产物
 node_modules/
-juya-video/pilot_001_高铁/v3_remotion/out/
+juya-video/*/remotion/out/

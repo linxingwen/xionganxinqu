@@ -12,8 +12,9 @@ const browserExecutable = process.env.LIVECANVAS_BROWSER || process.env.LIVECHAR
 const composition = await selectComposition({serveUrl, id: 'XiongShangV3', browserExecutable});
 const common = {composition, serveUrl, browserExecutable};
 
-// QC 抽帧：各卡代表时刻（秒）+ 运镜中段（t≈10.5s 线路南飞中）；15.2s=数字滚完的收尾态，53.5s=三卡齐
-const qcSecs = [4, 9.5, 10.8, 15.2, 17.5, 24, 32.5, 38.5, 43.2, 53.5, 59];
+// QC 抽帧：词级绑点验证（词前 0.3~0.5s 元素应缺席 / 词后 0.5~1.2s 应在场）+ 各卡代表时刻
+// 绑点来自 gen_vo.py 的 word_cues.json：四十六列19.02 菏泽东25.04 七小时二十三分35.42 第三条46.31
+const qcSecs = [4, 12.5, 18.6, 19.9, 21.5, 23.0, 24.6, 25.9, 35.0, 36.5, 45.9, 47.5, 59.5];
 const qcFrames = qcSecs.map(s => Math.round(s * composition.fps));
 
 await renderMedia({...common, codec: 'h264', pixelFormat: 'yuv420p', crf: 16, concurrency: 3, outputLocation: path.join(out, 'v3.mp4')});

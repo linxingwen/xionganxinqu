@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<style>
+  :root {
+    --gold: #ffd9a0;      /* 主金（同 v3 视频线） */
+    --gold2: #ffca7a;     /* 亮金 */
+    --deep: #4f2e0d;      /* 深棕 */
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #141414; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .wrap { display: flex; flex-direction: column; align-items: center; gap: 60px; padding: 60px 0; }
+
+  /* ===== 1080×1080 头像画布 ===== */
+  .av {
+    width: 1080px; height: 1080px; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 50% 40%, #c67d24 0%, #a9641c 36%, #7c4c13 64%, #4f2e0d 100%);
+  }
+  /* 圆形裁剪安全环：抖音按内切圆裁，环留在裁剪边缘内 36px */
+  .glow { position: absolute; left: 50%; top: 46%; width: 760px; height: 760px; transform: translate(-50%,-50%);
+          border-radius: 50%; background: radial-gradient(circle, rgba(255,217,160,.15) 0%, rgba(255,217,160,0) 65%); }
+  .av svg { position: absolute; inset: 0; }
+
+  /* ===== 方案 A：淀字 + 芦苇（样式挂在元素自有 class 上，cloneNode 后仍生效） ===== */
+  .zi-a {
+    position: absolute; left: 0; right: 0; top: 46%; transform: translateY(-50%);
+    text-align: center; font-size: 540px; font-weight: 700; color: #fff;
+    letter-spacing: 0; text-shadow: 0 4px 16px rgba(50,26,5,.35); line-height: 1;
+  }
+
+  /* ===== 方案 B：淀边儿 三字 ===== */
+  .zi-b {
+    position: absolute; left: 0; right: 0; top: 44%; transform: translateY(-50%);
+    text-align: center; font-size: 305px; font-weight: 700; color: #fff;
+    letter-spacing: 28px; text-indent: 28px; text-shadow: 0 4px 16px rgba(50,26,5,.35); line-height: 1;
+  }
+  .divider { position: absolute; left: 50%; top: 706px; width: 400px; height: 6px; transform: translateX(-50%);
+             background: var(--gold); border-radius: 3px; opacity: .85; }
+
+  /* ===== 对比图（圆形裁剪预览 + 多尺寸） ===== */
+  .sheet { width: 1240px; background: #202020; border-radius: 24px; padding: 48px 56px 56px; }
+  .sheet h3 { color: #eee; font-size: 30px; font-weight: 700; margin: 34px 0 18px; }
+  .sheet h3:first-child { margin-top: 0; }
+  .row { display: flex; align-items: flex-end; gap: 72px; }
+  .cell { position: relative; border-radius: 50%; overflow: hidden; background: #000; flex: none; }
+  .cell .av { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .cap { display: block; text-align: center; color: #bbb; font-size: 24px; margin-top: 14px; }
+  .cellwrap { display: flex; flex-direction: column; align-items: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 方案 A：单字「淀」+ 左下芦苇 + 右下水波 ============ -->
+  <div class="av" id="a">
+    <div class="glow"></div>
+    <svg width="1080" height="1080" viewBox="0 0 1080 1080" fill="none">
+      <!-- 芦苇（左下角一丛，从裁剪边缘长进来，穗头控制在字左侧空白） -->
+      <g stroke-linecap="round">
+        <path d="M96,1110 C104,980 100,860 118,742" stroke="#ffd9a0" stroke-width="9"/>
+        <ellipse cx="122" cy="706" rx="13" ry="50" fill="#ffca7a" transform="rotate(13 122 706)"/>
+        <path d="M170,1110 C172,990 166,886 178,790" stroke="#ffd9a0" stroke-width="9"/>
+        <ellipse cx="181" cy="754" rx="12" ry="46" fill="#ffca7a" transform="rotate(11 181 754)"/>
+        <path d="M244,1110 C240,1010 236,930 246,850" stroke="#ffd9a0" stroke-width="8" opacity=".92"/>
+        <ellipse cx="248" cy="814" rx="11" ry="42" fill="#ffca7a" opacity=".92" transform="rotate(10 248 814)"/>
+        <path d="M330,1110 C332,1030 330,968 340,906" stroke="#ffd9a0" stroke-width="8" opacity=".8"/>
+        <ellipse cx="341" cy="872" rx="10" ry="38" fill="#ffca7a" opacity=".8" transform="rotate(9 341 872)"/>
+      </g>
+      <!-- 水波（右下，两层错落） -->
+      <path d="M598,958 q62,-26 124,0 t124,0 t124,0" stroke="#ffd9a0" stroke-width="7" stroke-linecap="round" opacity=".78"/>
+      <path d="M660,1010 q56,-22 112,0 t112,0" stroke="#ffd9a0" stroke-width="6" stroke-linecap="round" opacity=".5"/>
+    </svg>
+    <div class="zi zi-a">淀</div>
+  </div>
+
+  <!-- ============ 方案 B：「淀边儿」三字 + 金线 + 居中水波 ============ -->
+  <div class="av" id="b">
+    <div class="glow"></div>
+    <svg width="1080" height="1080" viewBox="0 0 1080 1080" fill="none">
+      <!-- 两侧短芦苇，对称收在字下方两角内侧 -->
+      <g stroke-linecap="round">
+        <path d="M150,1080 C154,1000 150,940 160,880" stroke="#ffd9a0" stroke-width="8" opacity=".85"/>
+        <ellipse cx="161" cy="846" rx="10" ry="38" fill="#ffca7a" opacity=".85" transform="rotate(10 161 846)"/>
+        <path d="M930,1080 C926,1000 930,940 920,880" stroke="#ffd9a0" stroke-width="8" opacity=".85"/>
+        <ellipse cx="919" cy="846" rx="10" ry="38" fill="#ffca7a" opacity=".85" transform="rotate(-10 919 846)"/>
+      </g>
+      <!-- 居中水波 -->
+      <path d="M420,850 q60,-24 120,0 t120,0" stroke="#ffd9a0" stroke-width="7" stroke-linecap="round" opacity=".7"/>
+      <path d="M470,902 q56,-20 112,0 t112,0" stroke="#ffd9a0" stroke-width="6" stroke-linecap="round" opacity=".45"/>
+    </svg>
+    <div class="zi zi-b">淀边儿</div>
+    <div class="divider"></div>
+  </div>
+
+  <!-- ============ 方案 C：芦苇荡落日（纯图形） ============ -->
+  <div class="av" id="c">
+    <svg width="1080" height="1080" viewBox="0 0 1080 1080" fill="none">
+      <!-- 落日 -->
+      <circle cx="565" cy="400" r="96" fill="#ffd9a0"/>
+      <circle cx="565" cy="400" r="96" fill="none" stroke="#ffd9a0" stroke-width="2" opacity=".35" style="filter:blur(2px)"/>
+      <!-- 远景芦苇（浅色，弱化做层次） -->
+      <g stroke="#8a5a1c" stroke-width="7" stroke-linecap="round" opacity=".8">
+        <path d="M470,1090 C478,990 474,900 492,812"/>
+        <path d="M640,1090 C636,1000 640,930 628,856"/>
+      </g>
+      <!-- 近景芦苇剪影：左丛高、右丛矮，从裁剪边缘长进来 -->
+      <g stroke="#3a2108" stroke-linecap="round">
+        <path d="M88,1100 C98,940 92,790 116,636" stroke-width="11"/>
+        <ellipse cx="122" cy="592" rx="15" ry="56" fill="#3a2108" transform="rotate(14 122 592)"/>
+        <path d="M180,1100 C184,950 178,818 194,686" stroke-width="10"/>
+        <ellipse cx="197" cy="644" rx="14" ry="52" fill="#3a2108" transform="rotate(12 197 644)"/>
+        <path d="M268,1100 C266,972 262,868 276,764" stroke-width="10"/>
+        <ellipse cx="278" cy="722" rx="13" ry="48" fill="#3a2108" transform="rotate(11 278 722)"/>
+        <path d="M356,1100 C360,996 356,916 368,836" stroke-width="9"/>
+        <ellipse cx="369" cy="798" rx="12" ry="44" fill="#3a2108" transform="rotate(10 369 798)"/>
+        <path d="M806,1100 C800,1000 804,920 792,852" stroke-width="10"/>
+        <ellipse cx="791" cy="812" rx="13" ry="46" fill="#3a2108" transform="rotate(-11 791 812)"/>
+        <path d="M892,1100 C896,1010 892,944 902,884" stroke-width="9"/>
+        <ellipse cx="903" cy="848" rx="12" ry="42" fill="#3a2108" transform="rotate(-9 903 848)"/>
+        <path d="M968,1100 C966,1024 964,972 972,924" stroke-width="8"/>
+        <ellipse cx="972" cy="892" rx="10" ry="38" fill="#3a2108" transform="rotate(-8 972 892)"/>
+      </g>
+      <!-- 水面波光 -->
+      <path d="M320,916 q56,-22 112,0 t112,0 t112,0" stroke="#ffd9a0" stroke-width="7" stroke-linecap="round" opacity=".65"/>
+      <path d="M392,966 q56,-20 112,0 t112,0" stroke="#ffd9a0" stroke-width="6" stroke-linecap="round" opacity=".45"/>
+      <path d="M452,1014 q52,-18 104,0" stroke="#ffd9a0" stroke-width="5" stroke-linecap="round" opacity=".3"/>
+    </svg>
+  </div>
+
+  <!-- ============ 对比图：圆形裁剪 + 240/120/64 三档尺寸 ============ -->
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<script>
+  // 三个方案克隆进不同尺寸的圆形框，模拟抖音内切圆裁剪与信息流小图
+  const sheet = document.getElementById('sheet');
+  const srcs = ['a', 'b', 'c'].map(id => document.getElementById(id));
+  const names = ['A · 淀字芦苇', 'B · 淀边儿', 'C · 芦苇落日'];
+
+  function makeCell(av, size, name) {
+    const wrap = document.createElement('div'); wrap.className = 'cellwrap';
+    const cell = document.createElement('div'); cell.className = 'cell';
+    cell.style.width = cell.style.height = size + 'px';
+    const clone = av.cloneNode(true); clone.id = '';
+    clone.style.transform = 'scale(' + size / 1080 + ')';
+    cell.appendChild(clone); wrap.appendChild(cell);
+    if (name) { const cap = document.createElement('span'); cap.className = 'cap'; cap.textContent = name; wrap.appendChild(cap); }
+    return wrap;
+  }
+  for (const [i, size, title] of [[0, 260, '大图（主页 260px）'], [1, 130, '信息流（130px）'], [2, 72, '极小（72px · 评论区/分享卡）']]) {
+    const h = document.createElement('h3'); h.textContent = title; sheet.appendChild(h);
+    const row = document.createElement('div'); row.className = 'row';
+    srcs.forEach((av, j) => row.appendChild(makeCell(av, size, i === 0 ? names[j] : '')));
+    sheet.appendChild(row);
+  }
+</script>
+</body>
+</html>

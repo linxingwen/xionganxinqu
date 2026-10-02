@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#333; }
+  #cover { position:absolute; left:60px; top:40px; width:1080px; height:1920px;
+    background:linear-gradient(175deg,#4f2e0d 0%,#7c4c13 42%,#a9641c 72%,#c67d24 100%);
+    font-family:'PingFang SC','Microsoft YaHei',sans-serif; color:#fff; overflow:hidden; }
+  .brand { position:absolute; top:110px; left:0; right:0; text-align:center;
+    font-size:34px; font-weight:700; letter-spacing:14px; color:rgba(255,255,255,.92); }
+  .footer { position:absolute; bottom:120px; left:0; right:0; text-align:center;
+    font-size:26px; letter-spacing:3px; color:rgba(255,255,255,.72); }
+  .pill { display:inline-block; border:3px solid rgba(255,255,255,.85); border-radius:999px;
+    padding:14px 44px; font-size:40px; font-weight:700; letter-spacing:6px; }
+  .hero { font-weight:900; line-height:1.05; letter-spacing:6px; }
+  .lbl { font-size:34px; letter-spacing:4px; color:rgba(255,255,255,.88); }
+  .card { background:rgba(255,255,255,.10); border:2px solid rgba(255,255,255,.22); border-radius:28px; }
+  .el { position:absolute; will-change:transform,opacity; }
+  svg text { font-family:'PingFang SC','Microsoft YaHei',sans-serif; }
+</style></head>
+<body><div id="cover">
+<div class="brand">淀 边 儿 生 活</div>
+
+  <div class="el" id="title" style="left:0;right:0;top:150px;text-align:center;">
+    <div class="hero" style="font-size:80px;">雄安 → 商丘</div>
+  </div>
+  <div class="el card" id="stats" style="left:90px;right:90px;top:280px;padding:22px 20px 24px;text-align:center;white-space:nowrap;">
+    <div class="lbl" style="font-size:26px;color:rgba(255,255,255,.75);margin-bottom:10px;">经沧州 · 衡水 · 邢台 · 聊城 · 濮阳 · 济宁 · 菏泽</div>
+    <div style="display:flex;justify-content:space-around;">
+      <div><div class="hero" style="font-size:72px;">552<span style="font-size:34px;">公里</span></div><div class="lbl" style="font-size:28px;">正线全长</div></div>
+      <div><div class="hero" style="font-size:72px;">350<span style="font-size:34px;">km/h</span></div><div class="lbl" style="font-size:28px;">设计时速</div></div>
+      <div><div class="hero" style="font-size:72px;">16<span style="font-size:34px;">座</span></div><div class="lbl" style="font-size:28px;">沿线车站</div></div>
+    </div>
+  </div>
+  <svg class="el" style="left:0;top:0;" width="1080" height="1920" viewBox="0 0 1080 1920">
+    <line id="gx1" x1="700" y1="564" x2="398" y2="829" stroke="rgba(255,255,255,.28)" stroke-width="4" stroke-dasharray="2 14"/>
+    <line id="gx2" x1="398" y1="829" x2="260" y2="1301" stroke="rgba(255,255,255,.28)" stroke-width="4" stroke-dasharray="2 14"/>
+    <line id="jh1" x1="700" y1="564" x2="796" y2="1029" stroke="rgba(255,255,255,.28)" stroke-width="4" stroke-dasharray="2 14"/>
+    <line id="jh2" x1="796" y1="1029" x2="825" y2="1371" stroke="rgba(255,255,255,.28)" stroke-width="4" stroke-dasharray="2 14"/>
+    <circle cx="700" cy="564" r="8" fill="rgba(255,255,255,.5)"/>
+   <text x="590" y="548" font-size="28" fill="rgba(255,255,255,.65)">北京</text><circle cx="398" cy="829" r="8" fill="rgba(255,255,255,.5)"/>
+   <text x="274" y="837" font-size="28" fill="rgba(255,255,255,.65)">石家庄</text>
+    <circle cx="260" cy="1301" r="8" fill="rgba(255,255,255,.5)"/>
+   <text x="168" y="1331" font-size="28" fill="rgba(255,255,255,.65)">郑州</text><circle cx="796" cy="1029" r="8" fill="rgba(255,255,255,.5)"/>
+   <text x="818" y="1015" font-size="28" fill="rgba(255,255,255,.65)">济南</text><circle cx="825" cy="1371" r="8" fill="rgba(255,255,255,.5)"/>
+   <text x="847" y="1351" font-size="28" fill="rgba(255,255,255,.65)">徐州</text>
+    <polyline id="routeUnder" points="614,700 652,739 649,776 572,836 588,876 591,908 620,970 588,1001 633,1058 602,1093 615,1123 650,1151 620,1182 569,1231 593,1276 580,1345" fill="none" stroke="rgba(0,0,0,.28)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline id="route" points="614,700 652,739 649,776 572,836 588,876 591,908 620,970 588,1001 633,1058 602,1093 615,1123 650,1151 620,1182 569,1231 593,1276 580,1345" fill="none" stroke="#ffd9a0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle id="d0" cx="614" cy="700" r="13" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/><text id="t0" x="598" y="670" font-size="34" font-weight="900" fill="#ffffff" text-anchor="end" opacity="0">雄安</text>
+<circle id="d1" cx="652" cy="739" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d2" cx="649" cy="776" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d3" cx="572" cy="836" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d4" cx="588" cy="876" r="13" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/><text id="t4" x="610" y="888" font-size="34" font-weight="900" fill="#ffffff" opacity="0">衡水南</text>
+<circle id="d5" cx="591" cy="908" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d6" cx="620" cy="970" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d7" cx="588" cy="1001" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d8" cx="633" cy="1058" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d9" cx="602" cy="1093" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d10" cx="615" cy="1123" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d11" cx="650" cy="1151" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d12" cx="620" cy="1182" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d13" cx="569" cy="1231" r="13" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/><text id="t13" x="591" y="1243" font-size="34" font-weight="900" fill="#ffffff" opacity="0">菏泽东</text>
+<circle id="d14" cx="593" cy="1276" r="7" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/>
+<circle id="d15" cx="580" cy="1345" r="13" fill="#ffca7a" stroke="#5c3410" stroke-width="3" opacity="0"/><text id="t15" x="554" y="1355" font-size="34" font-weight="900" fill="#ffffff" text-anchor="end" opacity="0">商丘</text>
+  </svg>
+<div class="footer" id="footer">淀边儿生活整理 · 以官方发布为准</div>
+</div><script>const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const seg=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const ease=x=>1-Math.pow(1-x,3);
+const st=(el,o)=>{for(const k in o)el.style[k]=o[k];};
+const show=(el,p,dy=0,sc=1)=>{el.style.opacity=p;el.style.transform='translateY('+((1-p)*dy)+'px) scale('+(sc-(sc-1)*p)+')';};
+const g=id=>document.getElementById(id);
+  const route=g('route'), under=g('routeUnder');
+  const LEN=route.getTotalLength();
+  route.style.strokeDasharray=LEN; route.style.strokeDashoffset=LEN;
+  const fr=[0,0.0673,0.1131,0.2337,0.287,0.3267,0.4112,0.4663,0.556,0.6138,0.6542,0.7096,0.7629,0.8502,0.9133,1];
+  const majors=[0,4,13,15];
+  __render=t=>{
+    st(g('title'),{opacity:seg(t,0.2,0.9)});
+    const p=ease(seg(t,0.7,4.3));
+    route.style.strokeDashoffset=LEN*(1-p);
+    st(under,{opacity:0.9*seg(t,0.5,1.0)});
+    for(let i=0;i<16;i++){
+      const on=seg(p,fr[i]-0.004,Math.min(fr[i]+0.05,1.0001));
+      st(g('d'+i),{opacity:on});
+    }
+    for(const i of majors){ st(g('t'+i),{opacity:seg(p,fr[i]-0.004,Math.min(fr[i]+0.06,1.0001))}); }
+    ['gx1','gx2','jh1','jh2'].forEach((id,i)=>st(g(id),{opacity:seg(t,0.3+i*0.08,1.0+i*0.08)}));
+    show(g('stats'),seg(t,5.0,5.9),40);
+    st(g('footer'),{opacity:0.72*seg(t,0.2,0.8)});
+  };
+if (window.__render) __render(0);
+</script></body></html>

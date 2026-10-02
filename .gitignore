@@ -1,0 +1,15 @@
+# 嵌套的独立 git 仓库（各有自己的远端，不由根仓库跟踪）
+/信息收集制作项目/
+/juya-news-card/
+
+# 视频线：playwright 逐帧渲染的中间帧序列（可由 frame_render.js 等脚本重新生成）
+frames_*/
+
+# Obsidian 本地界面状态（每次打开都变，只留配置不动它）
+**/.obsidian/workspace.json
+**/.obsidian/workspace-mobile.json
+
+# 系统杂物
+Thumbs.db
+desktop.ini
+.DS_Store

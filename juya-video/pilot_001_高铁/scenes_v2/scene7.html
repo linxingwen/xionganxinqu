@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#333; }
+  #cover { position:absolute; left:60px; top:40px; width:1080px; height:1920px;
+    background:linear-gradient(175deg,#4f2e0d 0%,#7c4c13 42%,#a9641c 72%,#c67d24 100%);
+    font-family:'PingFang SC','Microsoft YaHei',sans-serif; color:#fff; overflow:hidden; }
+  .brand { position:absolute; top:110px; left:0; right:0; text-align:center;
+    font-size:34px; font-weight:700; letter-spacing:14px; color:rgba(255,255,255,.92); }
+  .footer { position:absolute; bottom:120px; left:0; right:0; text-align:center;
+    font-size:26px; letter-spacing:3px; color:rgba(255,255,255,.72); }
+  .pill { display:inline-block; border:3px solid rgba(255,255,255,.85); border-radius:999px;
+    padding:14px 44px; font-size:40px; font-weight:700; letter-spacing:6px; }
+  .hero { font-weight:900; line-height:1.05; letter-spacing:6px; }
+  .lbl { font-size:34px; letter-spacing:4px; color:rgba(255,255,255,.88); }
+  .card { background:rgba(255,255,255,.10); border:2px solid rgba(255,255,255,.22); border-radius:28px; }
+  .el { position:absolute; will-change:transform,opacity; }
+  svg text { font-family:'PingFang SC','Microsoft YaHei',sans-serif; }
+</style></head>
+<body><div id="cover">
+<div class="brand">淀 边 儿 生 活</div>
+
+  <div class="el" id="title" style="left:0;right:0;top:380px;text-align:center;"><div class="hero" style="font-size:76px;">往后 · 预计建成通车</div></div>
+  
+  <div class="el card" id="r1" style="left:110px;top:640px;width:860px;padding:36px 56px;display:flex;justify-content:space-between;align-items:center;">
+    <div class="lbl" style="font-size:50px;font-weight:700;">雄忻高铁</div>
+    <div class="hero" style="font-size:92px;">2027<span style="font-size:50px;">年</span></div>
+  </div>
+  
+  <div class="el card" id="r2" style="left:110px;top:910px;width:860px;padding:36px 56px;display:flex;justify-content:space-between;align-items:center;">
+    <div class="lbl" style="font-size:50px;font-weight:700;">津潍高铁</div>
+    <div class="hero" style="font-size:92px;">2027<span style="font-size:50px;">年</span></div>
+  </div>
+  
+  <div class="el card" id="r3" style="left:110px;top:1180px;width:860px;padding:36px 56px;display:flex;justify-content:space-between;align-items:center;">
+    <div class="lbl" style="font-size:50px;font-weight:700;">石雄城际</div>
+    <div class="hero" style="font-size:92px;">2028<span style="font-size:50px;">年</span></div>
+  </div>
+<div class="footer" id="footer">淀边儿生活整理 · 以官方发布为准</div>
+</div><script>const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const seg=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const ease=x=>1-Math.pow(1-x,3);
+const st=(el,o)=>{for(const k in o)el.style[k]=o[k];};
+const show=(el,p,dy=0,sc=1)=>{el.style.opacity=p;el.style.transform='translateY('+((1-p)*dy)+'px) scale('+(sc-(sc-1)*p)+')';};
+const g=id=>document.getElementById(id);
+  __render=t=>{
+    st(g('title'),{opacity:seg(t,0.2,0.9)});
+    for(const[id,at]of[['r1',0.8],['r2',2.5],['r3',4.9]]){
+      const p=ease(seg(t,at,at+0.8));
+      st(g(id),{opacity:p,transform:'translateY('+((1-p)*120)+'px)'});
+    }
+    st(g('footer'),{opacity:0.72*seg(t,0.2,0.8)});
+  };
+if (window.__render) __render(0);
+</script></body></html>

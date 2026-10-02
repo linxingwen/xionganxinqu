@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#333; }
+  #cover { position:absolute; left:60px; top:40px; width:1080px; height:1920px;
+    background:linear-gradient(175deg,#4f2e0d 0%,#7c4c13 42%,#a9641c 72%,#c67d24 100%);
+    font-family:'PingFang SC','Microsoft YaHei',sans-serif; color:#fff; overflow:hidden; }
+  .brand { position:absolute; top:110px; left:0; right:0; text-align:center;
+    font-size:34px; font-weight:700; letter-spacing:14px; color:rgba(255,255,255,.92); }
+  .footer { position:absolute; bottom:120px; left:0; right:0; text-align:center;
+    font-size:26px; letter-spacing:3px; color:rgba(255,255,255,.72); }
+  .pill { display:inline-block; border:3px solid rgba(255,255,255,.85); border-radius:999px;
+    padding:14px 44px; font-size:40px; font-weight:700; letter-spacing:6px; }
+  .hero { font-weight:900; line-height:1.05; letter-spacing:6px; }
+  .lbl { font-size:34px; letter-spacing:4px; color:rgba(255,255,255,.88); }
+  .card { background:rgba(255,255,255,.10); border:2px solid rgba(255,255,255,.22); border-radius:28px; }
+  .el { position:absolute; will-change:transform,opacity; }
+  svg text { font-family:'PingFang SC','Microsoft YaHei',sans-serif; }
+</style></head>
+<body><div id="cover">
+<div class="brand">淀 边 儿 生 活</div>
+
+  <div class="el" id="title" style="left:0;right:0;top:330px;text-align:center;"><div class="hero" style="font-size:72px;">从雄安出发 · 最快可达</div></div>
+  
+  <div class="el card" id="r1" style="left:110px;top:560px;width:860px;padding:36px 56px;display:flex;justify-content:space-between;align-items:center;">
+    <div class="lbl" style="font-size:48px;font-weight:700;">衡水南</div>
+    <div class="hero" style="font-size:92px;" data-h="0" data-m="41"><span id="r1m">0</span><span style="font-size:52px;">分钟</span></div>
+  </div>
+  
+  <div class="el card" id="r2" style="left:110px;top:830px;width:860px;padding:36px 56px;display:flex;justify-content:space-between;align-items:center;">
+    <div class="lbl" style="font-size:48px;font-weight:700;">菏泽东</div>
+    <div class="hero" style="font-size:92px;" data-h="1" data-m="59"><span id="r2h">0</span><span style="font-size:52px;">小时</span><span id="r2m">0</span><span style="font-size:52px;">分</span></div>
+  </div>
+  
+  <div class="el card" id="r3" style="left:110px;top:1100px;width:860px;padding:36px 56px;display:flex;justify-content:space-between;align-items:center;">
+    <div class="lbl" style="font-size:48px;font-weight:700;">商丘</div>
+    <div class="hero" style="font-size:92px;" data-h="2" data-m="27"><span id="r3h">0</span><span style="font-size:52px;">小时</span><span id="r3m">0</span><span style="font-size:52px;">分</span></div>
+  </div>
+<div class="footer" id="footer">淀边儿生活整理 · 以官方发布为准</div>
+</div><script>const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const seg=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const ease=x=>1-Math.pow(1-x,3);
+const st=(el,o)=>{for(const k in o)el.style[k]=o[k];};
+const show=(el,p,dy=0,sc=1)=>{el.style.opacity=p;el.style.transform='translateY('+((1-p)*dy)+'px) scale('+(sc-(sc-1)*p)+')';};
+const g=id=>document.getElementById(id);
+  const rows=[['r1',1.3],['r2',3.3],['r3',5.5]];
+  __render=t=>{
+    st(g('title'),{opacity:seg(t,0.2,0.9)});
+    for(const[id,at]of rows){
+      const p=ease(seg(t,at,at+0.8));
+      st(g(id),{opacity:p,transform:'translateY('+((1-p)*140)+'px)'});
+      const q=ease(seg(t,at+0.15,at+1.2));
+      const box=g(id).querySelector('.hero');
+      const mh=g(id+'h'), mm=g(id+'m');
+      if(mh)mh.textContent=Math.round(+box.dataset.h*q);
+      mm.textContent=Math.round(+box.dataset.m*q);
+    }
+    st(g('footer'),{opacity:0.72*seg(t,0.2,0.8)});
+  };
+if (window.__render) __render(0);
+</script></body></html>

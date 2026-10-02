@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#333; }
+  #cover { position:absolute; left:60px; top:40px; width:1080px; height:1920px;
+    background:linear-gradient(175deg,#4f2e0d 0%,#7c4c13 42%,#a9641c 72%,#c67d24 100%);
+    font-family:'PingFang SC','Microsoft YaHei',sans-serif; color:#fff; overflow:hidden; }
+  .brand { position:absolute; top:110px; left:0; right:0; text-align:center;
+    font-size:34px; font-weight:700; letter-spacing:14px; color:rgba(255,255,255,.92); }
+  .footer { position:absolute; bottom:120px; left:0; right:0; text-align:center;
+    font-size:26px; letter-spacing:3px; color:rgba(255,255,255,.72); }
+  .pill { display:inline-block; border:3px solid rgba(255,255,255,.85); border-radius:999px;
+    padding:14px 44px; font-size:40px; font-weight:700; letter-spacing:6px; }
+  .hero { font-weight:900; line-height:1.05; letter-spacing:6px; }
+  .lbl { font-size:34px; letter-spacing:4px; color:rgba(255,255,255,.88); }
+  .card { background:rgba(255,255,255,.10); border:2px solid rgba(255,255,255,.22); border-radius:28px; }
+  .el { position:absolute; will-change:transform,opacity; }
+  svg text { font-family:'PingFang SC','Microsoft YaHei',sans-serif; }
+</style></head>
+<body><div id="cover">
+<div class="brand">淀 边 儿 生 活</div>
+
+  <div class="el" id="title" style="left:0;right:0;top:170px;text-align:center;"><div class="hero" style="font-size:62px;">京广与京沪之间，补上了这一纵</div></div>
+  <svg class="el" style="left:0;top:0;" width="1080" height="1920" viewBox="0 0 1080 1920">
+    <polyline id="kg" points="700,368 398,645 260,1140" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline id="jh" points="700,368 796,855 825,1214" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline id="jg" points="700,368 614,510 580,1187" fill="none" stroke="#ffd9a0" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="398" cy="645" r="8" fill="rgba(255,255,255,.5)"/>
+   <text x="274" y="653" font-size="28" fill="rgba(255,255,255,.65)">石家庄</text><circle cx="260" cy="1140" r="8" fill="rgba(255,255,255,.5)"/>
+   <text x="168" y="1184" font-size="28" fill="rgba(255,255,255,.65)">郑州</text>
+    <circle cx="796" cy="855" r="8" fill="rgba(255,255,255,.5)"/>
+   <text x="818" y="841" font-size="28" fill="rgba(255,255,255,.65)">济南</text><circle cx="825" cy="1214" r="8" fill="rgba(255,255,255,.5)"/>
+   <text x="847" y="1254" font-size="28" fill="rgba(255,255,255,.65)">徐州</text>
+    <circle cx="700" cy="368" r="10" fill="rgba(255,255,255,.85)"/><text x="680" y="344" font-size="30" fill="rgba(255,255,255,.85)" text-anchor="end">北京</text>
+    <circle id="xa" cx="614" cy="510" r="11" fill="#ffca7a" opacity="0"/><text id="xat" x="594" y="484" font-size="32" font-weight="900" fill="#fff" text-anchor="end" opacity="0">雄安</text>
+    <circle id="sq" cx="580" cy="1187" r="11" fill="#ffca7a" opacity="0"/><text id="sqt" x="602" y="1231" font-size="32" font-weight="900" fill="#fff" opacity="0">商丘</text>
+    <text id="kgt" x="240" y="600" font-size="34" fill="rgba(255,255,255,.75)" opacity="0">京广通道</text>
+    <text id="jht" x="840" y="720" font-size="34" fill="rgba(255,255,255,.75)" opacity="0">京沪通道</text>
+    <text id="jgt" x="640" y="1110" font-size="36" font-weight="900" fill="#ffd9a0" opacity="0">京港高铁</text>
+  </svg>
+  <div class="el card" id="stamp" style="left:170px;right:170px;top:1270px;padding:28px 30px;text-align:center;transform:rotate(-2deg);">
+    <span class="hero" style="font-size:96px;">第3条</span>
+    <div class="lbl" style="font-size:42px;font-weight:700;">北京南下高铁通道</div>
+  </div>
+<div class="footer" id="footer">淀边儿生活整理 · 以官方发布为准</div>
+</div><script>const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const seg=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const ease=x=>1-Math.pow(1-x,3);
+const st=(el,o)=>{for(const k in o)el.style[k]=o[k];};
+const show=(el,p,dy=0,sc=1)=>{el.style.opacity=p;el.style.transform='translateY('+((1-p)*dy)+'px) scale('+(sc-(sc-1)*p)+')';};
+const g=id=>document.getElementById(id);
+  const jg=g('jg'); const LEN=jg.getTotalLength();
+  jg.style.strokeDasharray=LEN; jg.style.strokeDashoffset=LEN;
+  __render=t=>{
+    st(g('title'),{opacity:seg(t,0.2,0.9)});
+    ['kg','jh'].forEach((id,i)=>st(g(id),{opacity:seg(t,0.4+i*0.25,1.1+i*0.25)}));
+    st(g('kgt'),{opacity:seg(t,1.2,1.8)}); st(g('jht'),{opacity:seg(t,1.5,2.1)});
+    const p=ease(seg(t,1.6,4.4));
+    jg.style.strokeDashoffset=LEN*(1-p);
+    st(g('xa'),{opacity:seg(p,0.32,0.4)}); st(g('xat'),{opacity:seg(p,0.32,0.4)});
+    st(g('sq'),{opacity:seg(p,0.95,1)}); st(g('sqt'),{opacity:seg(p,0.95,1)});
+    st(g('jgt'),{opacity:seg(t,4.6,5.3)});
+    const q=seg(t,6.6,7.6);
+    st(g('stamp'),{opacity:q,transform:'rotate(-2deg) scale('+(0.9+0.1*ease(q))+')'});
+    st(g('footer'),{opacity:0.72*seg(t,0.2,0.8)});
+  };
+if (window.__render) __render(0);
+</script></body></html>

@@ -1,0 +1,6 @@
+baiyangdian: z13 tiles 8x6 ok=48 miss=0 mosaic 2048x1536
+newarea_full: z12 tiles 9x6 ok=54 miss=0 mosaic 2304x1536
+startzone: z13 tiles 8x5 ok=40 miss=0 mosaic 2048x1280
+baiyangdian.png saved
+newarea_full.png saved
+startzone.png saved

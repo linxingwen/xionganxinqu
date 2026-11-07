@@ -6,7 +6,8 @@ const { createRequire } = require('node:module');
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = 'C:/Users/jinx/Desktop/AI知识图谱+智能体/juya-video/assets/satellite';
+// 产物目录跟随脚本位置（搬家不坏）；playwright 依赖复用兄弟工程 juya-news-card
+const ROOT = path.join(__dirname, 'assets', 'satellite');
 const LAYER = 's2cloudless-2025_3857';
 const TILE_URL = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/${LAYER}/default/GoogleMapsCompatible/${z}/${y}/${x}.jpg`;
 
@@ -55,7 +56,7 @@ for (const sc of SCENES) {
 
 // playwright 截图
 (async () => {
-  const req = createRequire('C:/Users/jinx/Desktop/AI知识图谱+智能体/juya-news-card/package.json');
+  const req = createRequire(path.join(__dirname, '..', 'juya-news-card', 'package.json'));
   const { chromium } = req('playwright');
   const browser = await chromium.launch();
   for (const m of mosaics) {

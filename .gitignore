@@ -14,6 +14,11 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
+# 本地工具目录（不入库）：根级 Obsidian 误开产物 / 本地助手 / 会话工具
+/.obsidian/
+/.workbuddy-ai/
+/.zcode/
+
 # 视频线：外部技术仓库克隆区（各有自己的 .git，不跟踪；登记见 信息收集制作项目/GitHub仓库汇总.md）
 juya-video/vendor/*
 !juya-video/vendor/README.md
@@ -21,3 +26,9 @@ juya-video/vendor/*
 # 视频线 v3：Remotion 工程依赖与渲染产物
 node_modules/
 juya-video/*/remotion/out/
+
+# 控制台（本地任务网页）：构建缓存与运行数据
+/控制台/.next/
+/控制台/data/
+/控制台/tsconfig.tsbuildinfo
+/控制台/next-env.d.ts

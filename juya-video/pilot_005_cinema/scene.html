@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>雄忻高铁河北段 · 地理数据新闻电影版</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #040912;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  }
+  canvas {
+    width: 1080px; height: 1920px;
+    max-width: 100vw; max-height: 100vh;
+    object-fit: contain;
+    display: block;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920"></canvas>
+<script>
+(() => {
+  const W = 1080, H = 1920;
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const FONT = "'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif";
+
+  // 8 座真实地理锚点（示意图非比例绘制，以官方发布为准）
+  const STATIONS = [
+    { id: 'xa', name: '雄安站',   tag: '起点 · 既有站', lon: 116.153, lat: 39.056, side: -1, hebei6: false },
+    { id: 'xac', name: '雄安城际', tag: '新区 · 地下站', lon: 115.931, lat: 39.001, side:  1, hebei6: true, idx: 0 },
+    { id: 'bdn', name: '保定南',   tag: '保定枢纽',     lon: 115.480, lat: 38.770, side: -1, hebei6: true, idx: 1 },
+    { id: 'wdb', name: '望都北',   tag: '保定',         lon: 115.130, lat: 38.710, side:  1, hebei6: true, idx: 2 },
+    { id: 'tx',  name: '唐县',     tag: '保定',         lon: 114.980, lat: 38.750, side: -1, hebei6: true, idx: 3 },
+    { id: 'qy',  name: '曲阳',     tag: '保定',         lon: 114.700, lat: 38.620, side:  1, hebei6: true, idx: 4 },
+    { id: 'fp',  name: '阜平',     tag: '太行山深处',   lon: 114.190, lat: 38.840, side: -1, hebei6: true, idx: 5 },
+    { id: 'xzx', name: '忻州西',   tag: '山西接入',     lon: 112.730, lat: 38.420, side: -1, hebei6: false },
+  ];
+
+  // 衔接干线示意射线
+  const CONNECTORS = [
+    { name: '京港高铁（往北京/商丘）', pts: [[116.32, 39.65], [116.153, 39.056], [116.05, 38.10]] },
+    { name: '津保铁路（往天津）',      pts: [[116.153, 39.056], [117.10, 39.15]] },
+    { name: '大西高铁（往太原/大同）', pts: [[112.92, 39.20], [112.730, 38.420], [112.50, 37.80]] },
+  ];
+
+  let TIMELINE = {
+    duration: 36.6,
+    sentences: [
+      { i: 0, text: '就在昨天，雄安往西去保定、山西的高铁，正式开始跑检测车了！', a: 0.0, b: 4.58 },
+      { i: 1, text: '十一月三十号上午九点十分，检测列车从雄安站开出，雄忻高铁河北段进入联调联试。', a: 4.74, b: 11.3 },
+      { i: 2, text: '按铁路部门计划，这轮联调联试将用时八十八天，对轨道、供电和信号做全面验证。', a: 11.46, b: 17.45 },
+      { i: 3, text: '线路全长三百四十二公里，设计时速三百五十公里，东起雄安站，西到山西忻州西站。', a: 17.61, b: 24.01 },
+      { i: 4, text: '重点看车站：河北段一口气新建六座站，雄安城际、保定南、望都北、唐县、曲阳、阜平。', a: 24.17, b: 30.13 },
+      { i: 5, text: '过不过你老家？评论区打个招呼。关注淀边儿生活，后续开通节点第一时间告诉你。', a: 30.29, b: 36.6 },
+    ]
+  };
+  let SAT_IMG = null;
+
+  // Catmull-Rom 样条插值生成密集平滑轨道点（48 点/段，确保 60fps 与高倍缩放绝无折角）
+  function buildTrack(samplesPerSeg = 48) {
+    const pts = [];
+    const n = STATIONS.length;
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = STATIONS[Math.max(0, i - 1)];
+      const p1 = STATIONS[i];
+      const p2 = STATIONS[i + 1];
+      const p3 = STATIONS[Math.min(n - 1, i + 2)];
+      for (let s = 0; s < samplesPerSeg; s++) {
+        const t = s / samplesPerSeg;
+        const t2 = t * t, t3 = t2 * t;
+        const lon = 0.5 * ((2 * p1.lon) + (-p0.lon + p2.lon) * t +
+          (2 * p0.lon - 5 * p1.lon + 4 * p2.lon - p3.lon) * t2 +
+          (-p0.lon + 3 * p1.lon - 3 * p2.lon + p3.lon) * t3);
+        const lat = 0.5 * ((2 * p1.lat) + (-p0.lat + p2.lat) * t +
+          (2 * p0.lat - 5 * p1.lat + 4 * p2.lat - p3.lat) * t2 +
+          (-p0.lat + 3 * p1.lat - 3 * p2.lat + p3.lat) * t3);
+        pts.push({ lon, lat, seg: i + t, u: (i + t) / (n - 1) });
+      }
+    }
+    pts.push({ lon: STATIONS[n - 1].lon, lat: STATIONS[n - 1].lat, seg: n - 1, u: 1.0 });
+    return pts;
+  }
+  const TRACK = buildTrack(48);
+
+  // 程序化太行山地形等高线预生成（固定种子，确定性渲染）
+  const RIDGES = (() => {
+    const lines = [];
+    for (let k = 0; k < 22; k++) {
+      const baseLon = 114.9 - k * 0.115;
+      const pts = [];
+      for (let j = 0; j <= 42; j++) {
+        const lat = 37.9 + (j / 42) * 1.65;
+        const wave = Math.sin(lat * 5.2 + k * 0.9) * 0.14
+                   + Math.cos(lat * 11.7 - k * 0.5) * 0.055
+                   + Math.sin(lat * 23.0 + k * 1.3) * 0.02;
+        pts.push([baseLon + wave, lat]);
+      }
+      lines.push({ pts, elev: k / 21 });
+    }
+    return lines;
+  })();
+
+  // 背景星点/城市灯火点阵（雄安/保定/太原方向节点微光）
+  const LIGHTS = (() => {
+    const arr = [];
+    let seed = 42;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    for (let i = 0; i < 160; i++) {
+      arr.push({
+        lon: 112.2 + rand() * 4.8,
+        lat: 38.0 + rand() * 1.5,
+        r: 0.9 + rand() * 1.8,
+        a: 0.08 + rand() * 0.25,
+        phase: rand() * Math.PI * 2,
+      });
+    }
+    return arr;
+  })();
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  // C2 连续 smootherstep，保证 60fps 运镜进出完全无加速度顿挫
+  function easeInOut(t) { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); }
+  function easeOut(t) { t = clamp(t, 0, 1); return 1 - Math.pow(1 - t, 3); }
+
+  function getCamera(sec) {
+    const s = TIMELINE.sentences;
+    // 摄像机关键帧 [t, lon, lat, scale, cyRatio]
+    const keys = [
+      [0.0,        114.65, 38.78, 225,  0.56],
+      [s[1].a,     114.65, 38.78, 235,  0.56],
+      [s[1].a+1.4, 116.06, 39.03, 1650, 0.57], // 俯冲聚焦雄安站 + 卫星显影
+      [s[2].a-0.2, 116.00, 39.01, 1450, 0.57],
+      [s[2].a+1.0, 115.48, 38.80, 560,  0.64], // 跟随巡航 + HUD 让出上方空间
+      [s[3].a-0.2, 114.88, 38.70, 520,  0.64],
+      [s[3].a+1.0, 114.55, 38.75, 225,  0.46], // 拉高全景 + 下方高程剖面
+      [s[4].a-0.2, 114.55, 38.75, 225,  0.46],
+      [s[4].a+1.1, 115.88, 38.97, 680,  0.52], // 追焦飞掠 6 站：起步雄安城际
+      [s[4].b-0.3, 114.32, 38.78, 480,  0.52], // 滑向太行深处阜平
+      [s[5].a+1.2, 114.45, 38.74, 182,  0.55], // 拉远完整华北星图落版（留足左右边距）
+      [TIMELINE.duration + 1.5, 114.45, 38.74, 180, 0.55],
+    ];
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k0 = keys[i], k1 = keys[i + 1];
+      if (sec <= k1[0]) {
+        const u = easeInOut((sec - k0[0]) / Math.max(0.001, k1[0] - k0[0]));
+        return {
+          lon: lerp(k0[1], k1[1], u),
+          lat: lerp(k0[2], k1[2], u),
+          scale: Math.exp(lerp(Math.log(k0[3]), Math.log(k1[3]), u)),
+          cy: H * lerp(k0[4], k1[4], u),
+        };
+      }
+    }
+    const last = keys[keys.length - 1];
+    return { lon: last[1], lat: last[2], scale: last[3], cy: H * last[4] };
+  }
+
+  const COS_LAT = Math.cos(38.75 * Math.PI / 180);
+  function proj(lon, lat, cam) {
+    return {
+      x: W * 0.5 + (lon - cam.lon) * COS_LAT * cam.scale,
+      y: cam.cy - (lat - cam.lat) * cam.scale,
+    };
+  }
+
+  function trackPointAtU(u) {
+    const f = clamp(u, 0, 1) * (TRACK.length - 1);
+    const i = Math.min(TRACK.length - 2, Math.floor(f));
+    const t = f - i;
+    return {
+      lon: lerp(TRACK[i].lon, TRACK[i + 1].lon, t),
+      lat: lerp(TRACK[i].lat, TRACK[i + 1].lat, t),
+    };
+  }
+
+  function getSubtitleSlice(sec) {
+    const sents = TIMELINE.sentences;
+    const sent = sents.find((s) => sec >= s.a && sec <= s.b + 0.14);
+    if (!sent) return '';
+    const rawParts = sent.text
+      .split(/(?<=[，。！？：；])/)
+      .map((p) => p.replace(/[，。！？：；]+$/, '').trim())
+      .filter(Boolean);
+    const parts = [];
+    for (const p of rawParts) {
+      if (parts.length > 0 && parts[parts.length - 1].length + p.length <= 16) {
+        parts[parts.length - 1] += '，' + p;
+      } else {
+        parts.push(p);
+      }
+    }
+    const totalChars = parts.reduce((a, b) => a + b.length, 0) || 1;
+    const dur = Math.max(sent.b - sent.a, 0.4);
+    let cursor = sent.a;
+    for (const part of parts) {
+      const segDur = dur * (part.length / totalChars);
+      if (sec <= cursor + segDur + 0.05) return part;
+      cursor += segDur;
+    }
+    return parts[parts.length - 1] || '';
+  }
+
+  function drawScene(sec) {
+    const s = TIMELINE.sentences;
+    const totalDur = TIMELINE.duration + 1.5;
+    const cam = getCamera(sec);
+
+    // 1. 深邃航空夜空渐变底
+    const bgGrad = ctx.createRadialGradient(W * 0.5, cam.cy, 80, W * 0.5, H * 0.5, H * 0.78);
+    bgGrad.addColorStop(0, '#0C1A31');
+    bgGrad.addColorStop(0.55, '#071020');
+    bgGrad.addColorStop(1, '#030710');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 经纬测绘暗网格
+    ctx.save();
+    ctx.strokeStyle = 'rgba(130, 175, 235, 0.06)';
+    ctx.lineWidth = 1;
+    for (let lon = 112; lon <= 117; lon += 0.5) {
+      const p0 = proj(lon, 37.5, cam), p1 = proj(lon, 40.0, cam);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    }
+    for (let lat = 37.5; lat <= 40.0; lat += 0.25) {
+      const p0 = proj(112, lat, cam), p1 = proj(117.5, lat, cam);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3. 太行山程序化发光地形等高线（越往西越密）
+    ctx.save();
+    for (const r of RIDGES) {
+      ctx.beginPath();
+      r.pts.forEach(([lon, lat], idx) => {
+        const p = proj(lon, lat, cam);
+        if (idx === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.strokeStyle = `rgba(68, 138, 220, ${0.06 + r.elev * 0.14})`;
+      ctx.lineWidth = 1.2 + r.elev * 0.8;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4. 城市微光星点
+    ctx.save();
+    for (const pt of LIGHTS) {
+      const p = proj(pt.lon, pt.lat, cam);
+      if (p.x < -10 || p.x > W + 10 || p.y < -10 || p.y > H + 10) continue;
+      const tw = 0.65 + 0.35 * Math.sin(sec * 2.2 + pt.phase);
+      ctx.fillStyle = `rgba(170, 210, 255, ${pt.a * tw})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 5. Sentinel-2 雄安卫星遥感图融合（在俯冲雄安站时以圆形雷达窗口叠化显现）
+    const satAlpha = (() => {
+      if (!SAT_IMG) return 0;
+      const fadeIn = easeOut((sec - (s[1].a + 0.3)) / 1.1);
+      const fadeOut = 1 - easeInOut((sec - (s[2].a - 0.1)) / 0.8);
+      return clamp(fadeIn * fadeOut, 0, 1) * 0.58;
+    })();
+    if (satAlpha > 0.01 && SAT_IMG) {
+      const pCenter = proj(115.97, 38.98, cam);
+      const rad = Math.max(220, cam.scale * 0.24);
+      ctx.save();
+      ctx.globalAlpha = satAlpha;
+      ctx.beginPath();
+      ctx.arc(pCenter.x, pCenter.y, rad, 0, Math.PI * 2);
+      ctx.clip();
+      const sw = rad * 2.2, sh = sw * (SAT_IMG.height / SAT_IMG.width);
+      ctx.drawImage(SAT_IMG, pCenter.x - sw * 0.5, pCenter.y - sh * 0.5, sw, sh);
+      // 给卫星影像盖一层深蓝雷达调色
+      ctx.fillStyle = 'rgba(10, 28, 56, 0.38)';
+      ctx.fillRect(pCenter.x - sw * 0.5, pCenter.y - sh * 0.5, sw, sh);
+      ctx.restore();
+
+      // 雷达扫描外环
+      ctx.save();
+      ctx.globalAlpha = satAlpha * 1.1;
+      ctx.strokeStyle = 'rgba(110, 195, 255, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(pCenter.x, pCenter.y, rad, sec * 0.4, sec * 0.4 + Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 6. 衔接干线（京港/大西/津保）在全景与收尾亮起
+    const connAlpha = clamp(
+      easeOut((sec - s[3].a) / 0.8) * 0.55 +
+      (sec < s[1].a ? 0.25 : 0),
+      0, 0.65
+    );
+    if (connAlpha > 0.02) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(76, 175, 245, ${connAlpha})`;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 8]);
+      for (const c of CONNECTORS) {
+        ctx.beginPath();
+        c.pts.forEach(([lon, lat], idx) => {
+          const p = proj(lon, lat, cam);
+          if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 7. 雄忻高铁主走廊（暗底轨 + 发光推进光轨）
+    const routeProgress = (() => {
+      if (sec < s[1].a) return easeOut(sec / Math.max(0.5, s[1].a - 0.4)); // 0 -> 1 刺穿走廊
+      if (sec < s[2].a) return 0.14 * easeOut((sec - s[1].a) / 2.5);
+      if (sec < s[3].a) return lerp(0.14, 0.46, (sec - s[2].a) / (s[3].a - s[2].a));
+      return 1.0;
+    })();
+
+    // 底线暗轨
+    ctx.save();
+    ctx.beginPath();
+    TRACK.forEach((pt, idx) => {
+      const p = proj(pt.lon, pt.lat, cam);
+      if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    });
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // 发光实线轨道（末尾补精确亚像素浮点终点，消除跳格）
+    const exactIdx = routeProgress * (TRACK.length - 1);
+    const maxIdx = Math.floor(exactIdx);
+    const tipGeo = trackPointAtU(routeProgress);
+    const tipPx = proj(tipGeo.lon, tipGeo.lat, cam);
+    ctx.beginPath();
+    for (let i = 0; i <= maxIdx; i++) {
+      const p = proj(TRACK[i].lon, TRACK[i].lat, cam);
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    }
+    ctx.lineTo(tipPx.x, tipPx.y);
+    ctx.shadowColor = '#FF5E3A';
+    ctx.shadowBlur = 18;
+    ctx.strokeStyle = '#FF5E3A';
+    ctx.lineWidth = 6.5;
+    ctx.stroke();
+
+    // 炽白内核线
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#FFE7C4';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+
+    // 高速检测列车光头（沿主光轨移动）
+    const headU = sec >= s[4].a && sec <= s[4].b
+      ? lerp(0.08, 0.85, (sec - s[4].a) / (s[4].b - s[4].a))
+      : routeProgress;
+    const headGeo = trackPointAtU(headU);
+    const headPx = proj(headGeo.lon, headGeo.lat, cam);
+    ctx.save();
+    const gHead = ctx.createRadialGradient(headPx.x, headPx.y, 2, headPx.x, headPx.y, 34);
+    gHead.addColorStop(0, 'rgba(255, 250, 230, 1)');
+    gHead.addColorStop(0.28, 'rgba(255, 110, 64, 0.85)');
+    gHead.addColorStop(1, 'rgba(255, 94, 58, 0)');
+    ctx.fillStyle = gHead;
+    ctx.beginPath();
+    ctx.arc(headPx.x, headPx.y, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 8. 站点锚点与动态标注（根据场景控制显示，绝不拥挤重叠）
+    const s4A = s[4].a, s4B = s[4].b;
+    const stStart = s4A + 1.95;
+    const stStep = Math.max(0.45, (s4B - stStart - 0.15) / 6.0);
+
+    for (let i = 0; i < STATIONS.length; i++) {
+      const st = STATIONS[i];
+      const p = proj(st.lon, st.lat, cam);
+      if (p.x < -120 || p.x > W + 120 || p.y < 100 || p.y > H - 200) continue;
+
+      let lit = false;
+      let showLabel = false;
+      let pingT = 0;
+
+      if (sec < s[1].a) {
+        showLabel = (st.id === 'xa' || st.id === 'bdn' || st.id === 'xzx');
+        lit = st.id === 'xa';
+      } else if (sec < s[2].a) {
+        showLabel = (st.id === 'xa' || st.id === 'xac');
+        lit = st.id === 'xa';
+        pingT = (sec - s[1].a) % 1.4;
+      } else if (sec < s[3].a) {
+        showLabel = (st.id === 'bdn' || st.id === 'xac');
+      } else if (sec < s[4].a) {
+        showLabel = (st.id === 'xa' || st.id === 'bdn' || st.id === 'xzx');
+        lit = true;
+      } else {
+        // Scene 4 逐站飞掠点亮
+        if (st.hebei6) {
+          const hitSec = stStart + st.idx * stStep;
+          lit = sec >= hitSec;
+          showLabel = true;
+          if (lit) pingT = sec - hitSec;
+        } else if (sec >= s[5].a) {
+          showLabel = true;
+          lit = true;
+        }
+      }
+
+      // 雷达扩散环
+      if (lit && pingT > 0 && pingT < 1.1) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 115, 72, ${1 - pingT / 1.1})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 10 + pingT * 54, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 站点发光圆点
+      ctx.save();
+      ctx.fillStyle = lit ? '#FF6A45' : '#94B8E0';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, lit ? 7.5 : 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#071020';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      if (showLabel) {
+        const stem = (sec >= s[4].a && sec < s[5].a && st.hebei6) ? 58 : 42;
+        const dirY = st.side * stem;
+        ctx.save();
+        // 垂直牵引细线
+        ctx.strokeStyle = lit ? 'rgba(255, 130, 92, 0.85)' : 'rgba(180, 210, 245, 0.45)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x, p.y + dirY);
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = st.side < 0 ? 'bottom' : 'top';
+        const textY = p.y + dirY + (st.side < 0 ? -6 : 6);
+        const fontSize = (sec >= s[4].a && sec < s[5].a && st.hebei6) ? (lit ? 36 : 28) : 28;
+        ctx.font = `800 ${fontSize}px ${FONT}`;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = lit ? '#FFFFFF' : 'rgba(215, 232, 250, 0.85)';
+        ctx.fillText(st.name, p.x, textY);
+
+        if (lit && sec >= s[1].a && sec < s[2].a && st.id === 'xa') {
+          ctx.font = `600 20px ${FONT}`;
+          ctx.fillStyle = '#FF9D82';
+          ctx.fillText('116.15°E  39.06°N', p.x, textY - 38);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 9. 电影暗角（让文字区更干净）
+    const vig = ctx.createRadialGradient(W * 0.5, H * 0.48, W * 0.25, W * 0.5, H * 0.5, H * 0.65);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(2, 5, 12, 0.68)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+
+    // 10. 顶部极简摄影机/新闻标头（无框）
+    drawTopHeader(sec, totalDur);
+
+    // 11. 分幕无框电影级 HUD & 巨型信息排版
+    drawOverlays(sec, s);
+
+    // 12. 电影级无框高对比字幕与底部合规出处
+    drawSubtitlesAndFooter(sec);
+  }
+
+  function drawTopHeader(sec, totalDur) {
+    ctx.save();
+    // 顶部细进度线
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(0, 0, W, 5);
+    ctx.fillStyle = '#FF5E3A';
+    ctx.fillRect(0, 0, W * clamp(sec / totalDur, 0, 1), 5);
+
+    // 呼吸小红点 + 栏目名
+    const pulse = 0.55 + 0.45 * Math.sin(sec * Math.PI * 3.5);
+    ctx.fillStyle = `rgba(255, 86, 54, ${pulse})`;
+    ctx.beginPath(); ctx.arc(84, 86, 7, 0, Math.PI * 2); ctx.fill();
+
+    ctx.font = `700 26px ${FONT}`;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('淀边儿生活 · 地理快报', 106, 86);
+
+    ctx.textAlign = 'right';
+    ctx.font = `600 24px ${FONT}`;
+    ctx.fillStyle = 'rgba(165, 200, 240, 0.72)';
+    ctx.fillText('2026.12.01  XIONGAN → XINZHOU', W - 78, 86);
+    ctx.restore();
+  }
+
+  function drawOverlays(sec, s) {
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+
+    // --- 幕 0：强钩子片头（无框巨字压在星图上方） ---
+    if (sec < s[1].a) {
+      const a = easeOut(sec / 0.35) * (1 - easeInOut((sec - (s[1].a - 0.25)) / 0.25));
+      ctx.globalAlpha = clamp(a, 0, 1);
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 24;
+
+      ctx.font = `700 28px ${FONT}`;
+      ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('刚刚开始跑检测车 · 河北段', 84, 275);
+
+      ctx.font = `900 102px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('雄忻高铁', 80, 390);
+
+      ctx.font = `900 90px ${FONT}`;
+      ctx.fillStyle = '#FF643D';
+      ctx.fillText('进入联调联试', 80, 498);
+
+      ctx.font = `600 32px ${FONT}`;
+      ctx.fillStyle = 'rgba(215, 232, 250, 0.85)';
+      ctx.fillText('东起雄安站  ━━  经保定  ━━  西至忻州西', 84, 566);
+    }
+
+    // --- 幕 1：俯冲雄安站（航空时间码 HUD，绝不提前剧透 88 天） ---
+    if (sec >= s[1].a - 0.1 && sec < s[2].a + 0.1) {
+      const a = easeOut((sec - s[1].a) / 0.4) * (1 - easeInOut((sec - (s[2].a - 0.25)) / 0.25));
+      ctx.globalAlpha = clamp(a, 0, 1);
+      ctx.shadowColor = 'rgba(0,0,0,0.75)';
+      ctx.shadowBlur = 20;
+
+      ctx.font = `700 28px ${FONT}`;
+      ctx.fillStyle = '#7DC4FF';
+      ctx.fillText('55032 次检测列车 · 雄安站首发', 84, 240);
+
+      ctx.font = `900 94px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('11月30日  09:10', 80, 345);
+
+      ctx.font = `700 34px ${FONT}`;
+      ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('静态验收已完成 ✓  正式进入动态联调联试', 84, 405);
+    }
+
+    // --- 幕 2：跟随巡航 + 88 天发光圆弧 HUD + 三路示波器（无矩形框） ---
+    if (sec >= s[2].a - 0.1 && sec < s[3].a + 0.1) {
+      const loc = sec - s[2].a;
+      const a = easeOut(loc / 0.35) * (1 - easeInOut((sec - (s[3].a - 0.25)) / 0.25));
+      ctx.globalAlpha = clamp(a, 0, 1);
+
+      const cx = 270, cy = 415, rad = 148;
+      const prog = easeOut(clamp((loc - 0.1) / 1.45, 0, 1));
+      const days = Math.round(prog * 88);
+
+      // 发光圆弧底环与进度环
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.save();
+      ctx.shadowColor = '#FF5E3A';
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = '#FF5E3A';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.textAlign = 'center';
+      ctx.font = `900 108px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(String(days), cx, cy + 28);
+      ctx.font = `700 30px ${FONT}`;
+      ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('天 · 计划周期', cx, cy + 74);
+
+      // 右侧 3 条实时遥测示波器波形（轨道/供电/信号）
+      const mods = [
+        { label: '轨道 · 桥梁 · 路基', freq: 6.5, amp: 16, y: 315, color: '#7DC4FF' },
+        { label: '牵引供电 · 接触网',  freq: 9.0, amp: 14, y: 415, color: '#FFD27D' },
+        { label: '通信 · 信号 · 客服', freq: 12.0, amp: 15, y: 515, color: '#FF8A6B' },
+      ];
+      for (let m = 0; m < mods.length; m++) {
+        const mod = mods[m];
+        ctx.textAlign = 'left';
+        ctx.font = `700 28px ${FONT}`;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(mod.label, 480, mod.y - 18);
+
+        ctx.beginPath();
+        for (let x = 0; x <= 480; x += 6) {
+          const env = Math.sin((x / 480) * Math.PI);
+          const wy = mod.y + 18 + Math.sin(x * 0.045 * (m + 1) - sec * mod.freq) * mod.amp * env;
+          if (x === 0) ctx.moveTo(480 + x, wy); else ctx.lineTo(480 + x, wy);
+        }
+        ctx.strokeStyle = mod.color;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    }
+
+    // --- 幕 3：342 KM / 350 KM/H 巨字 + 太行山高程剖面图 ---
+    if (sec >= s[3].a - 0.1 && sec < s[4].a + 0.1) {
+      const loc = sec - s[3].a;
+      const a = easeOut(loc / 0.35) * (1 - easeInOut((sec - (s[4].a - 0.25)) / 0.25));
+      ctx.globalAlpha = clamp(a, 0, 1);
+      ctx.shadowColor = 'rgba(0,0,0,0.75)';
+      ctx.shadowBlur = 18;
+
+      // 上方双组无框大数字
+      ctx.textAlign = 'left';
+      ctx.font = `700 26px ${FONT}`;
+      ctx.fillStyle = '#7DC4FF';
+      ctx.fillText('正线全长', 84, 215);
+      ctx.font = `900 106px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('342', 80, 320);
+      ctx.font = `700 32px ${FONT}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.fillText('公里', 286, 320);
+
+      ctx.font = `700 26px ${FONT}`;
+      ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('设计时速', 560, 215);
+      ctx.font = `900 106px ${FONT}`;
+      ctx.fillStyle = '#FF643D';
+      ctx.fillText('350', 556, 320);
+      ctx.font = `700 30px ${FONT}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.fillText('km/h', 762, 320);
+
+      // 下方无框太行山高程剖面动态描边（示意图）
+      const profLeft = 90, profW = 900, profBaseY = 1435;
+      const drawU = easeInOut(clamp(loc / 4.8, 0, 1));
+      const elevAt = (u) => {
+        // u=0(右:雄安平原) -> u=0.72(太行山脊隆起) -> u=1(左:忻州盆地)
+        const mountain = Math.exp(-Math.pow((u - 0.68) / 0.22, 2)) * 165
+                       + Math.exp(-Math.pow((u - 0.88) / 0.16, 2)) * 95
+                       + Math.sin(u * 26) * 8 * clamp((u - 0.25) * 2, 0, 1);
+        return clamp(mountain, 4, 200);
+      };
+
+      ctx.shadowBlur = 0;
+      ctx.font = `600 24px ${FONT}`;
+      ctx.fillStyle = 'rgba(170, 205, 245, 0.78)';
+      ctx.fillText('地势示意剖面：华北平原  →  穿越太行山脉  →  晋中忻州', profLeft, profBaseY - 210);
+
+      // 基底线
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(profLeft, profBaseY);
+      ctx.lineTo(profLeft + profW, profBaseY);
+      ctx.stroke();
+
+      // 剖面填充 + 发光脊线（从右向左雄安->忻州描出，补亚像素终点消除阶梯跳格）
+      const steps = 160;
+      const endStep = Math.floor(drawU * steps);
+      const endPx = profLeft + profW * (1 - drawU);
+      const endPy = profBaseY - elevAt(drawU);
+      ctx.beginPath();
+      ctx.moveTo(profLeft + profW, profBaseY);
+      for (let k = 0; k <= endStep; k++) {
+        const u = k / steps;
+        const px = profLeft + profW * (1 - u);
+        const py = profBaseY - elevAt(u);
+        ctx.lineTo(px, py);
+      }
+      ctx.lineTo(endPx, endPy);
+      ctx.lineTo(endPx, profBaseY);
+      ctx.closePath();
+      const gradFill = ctx.createLinearGradient(0, profBaseY - 190, 0, profBaseY);
+      gradFill.addColorStop(0, 'rgba(76, 175, 245, 0.34)');
+      gradFill.addColorStop(1, 'rgba(76, 175, 245, 0.02)');
+      ctx.fillStyle = gradFill;
+      ctx.fill();
+
+      ctx.beginPath();
+      for (let k = 0; k <= endStep; k++) {
+        const u = k / steps;
+        const px = profLeft + profW * (1 - u);
+        const py = profBaseY - elevAt(u);
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.lineTo(endPx, endPy);
+      ctx.strokeStyle = '#7DC4FF';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.font = `700 22px ${FONT}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillText('忻州西', profLeft, profBaseY + 32);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#7DC4FF';
+      ctx.fillText('太行山区', profLeft + profW * 0.32, profBaseY + 32);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('雄安站', profLeft + profW, profBaseY + 32);
+    }
+
+    // --- 幕 4：河北段新建 6 座站指示标 + 结尾星空互动落版 ---
+    if (sec >= s[4].a - 0.1 && sec < s[5].a + 0.15) {
+      const loc = sec - s[4].a;
+      const a = easeOut(loc / 0.3) * (1 - easeInOut((sec - (s[5].a - 0.15)) / 0.3));
+      ctx.globalAlpha = clamp(a, 0, 1);
+      ctx.textAlign = 'left';
+      ctx.shadowColor = 'rgba(0,0,0,0.8)';
+      ctx.shadowBlur = 16;
+
+      ctx.font = `700 28px ${FONT}`;
+      ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('沿线逐站飞掠 · 2022年10月开工', 84, 215);
+      ctx.font = `900 72px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('河北段新建 6 座车站', 80, 300);
+    }
+
+    if (sec >= s[5].a - 0.1) {
+      const loc = sec - s[5].a;
+      const a = easeOut(loc / 0.5);
+      ctx.globalAlpha = clamp(a, 0, 1);
+      ctx.textAlign = 'center';
+      ctx.shadowColor = 'rgba(0,0,0,0.85)';
+      ctx.shadowBlur = 24;
+
+      ctx.font = `900 66px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('过不过你老家？', W * 0.5, 410);
+
+      ctx.font = `800 44px ${FONT}`;
+      ctx.fillStyle = '#FF7E5A';
+      ctx.fillText('评论区打个招呼', W * 0.5, 480);
+
+      ctx.font = `700 32px ${FONT}`;
+      ctx.fillStyle = 'rgba(215, 232, 250, 0.88)';
+      ctx.fillText('关注「淀边儿生活」· 开通节点第一时间通知', W * 0.5, 550);
+    }
+
+    ctx.restore();
+  }
+
+  function drawSubtitlesAndFooter(sec) {
+    const sub = getSubtitleSlice(sec);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (sub) {
+      ctx.font = `800 42px ${FONT}`;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(4, 9, 18, 0.85)';
+      ctx.strokeText(sub, W * 0.5, H - 220);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(sub, W * 0.5, H - 220);
+    }
+
+    ctx.shadowBlur = 0;
+    ctx.font = `500 21px ${FONT}`;
+    ctx.fillStyle = 'rgba(180, 200, 225, 0.55)';
+    ctx.fillText('资料来源：人民雄安网 12月1日报道 · 示意图非比例绘制，以官方发布为准 · 淀边儿生活（AI 辅助配音）', W * 0.5, H - 96);
+    ctx.restore();
+  }
+
+  window.__initCinema = async (timelineData, satDataUrl) => {
+    if (timelineData) TIMELINE = timelineData;
+    if (satDataUrl) {
+      const img = new Image();
+      img.src = satDataUrl;
+      await img.decode();
+      SAT_IMG = img;
+    }
+    return true;
+  };
+
+  window.renderAt = (sec) => {
+    drawScene(sec);
+    return canvas.toDataURL('image/jpeg', 0.95);
+  };
+
+  // 默认直接打开 HTML 时渲染第 2 秒首帧预览
+  drawScene(2.0);
+})();
+</script>
+</body>
+</html>

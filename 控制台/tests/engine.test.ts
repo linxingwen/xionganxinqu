@@ -63,6 +63,7 @@ test("手动停止：kill 树 + stop 标记 → stopped，锁立即释放", asyn
   // 锁已释放：同任务可再次启动
   const again = engine.start(def("it-stop", "console.log('x')"));
   assert.ok(again.id);
+  await untilTerminal(engine, again.id);
 });
 
 test("超时：到达 timeoutMs → timeout", async () => {

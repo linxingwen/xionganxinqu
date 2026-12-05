@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>京雄快线 R1 全线 8 站空间实查</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #040912;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  }
+  canvas {
+    width: 1080px; height: 1920px;
+    max-width: 100vw; max-height: 100vh;
+    object-fit: contain;
+    display: block;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920"></canvas>
+<script>
+(() => {
+  const W = 1080, H = 1920;
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const FONT = "'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif";
+
+  // 居中收拢安全内容带（左侧留足 110px，右侧留足 170px 避让抖音互动栏）
+  const CARD_X = 110;
+  const CARD_W = 800;
+  const CARD_Y = 840;
+  const CARD_H = 558;
+
+  // 统一 Web Mercator z=12 投影坐标系（Z12_N = 4096）
+  const Z12_N = 4096;
+  // 走廊中景底图 jingxiong_corridor.jpg (z=11: x=1680..1689, y=773..783 -> z12: 3360, 1546, 20x22)
+  const CORR_X0 = 3360, CORR_Y0 = 1546, CORR_TW = 20, CORR_TH = 22;
+  // 雄安高清底图 newarea_wide.jpg (z=12: 3361, 1560, 13x16)
+  const SAT_X0 = 3361, SAT_Y0 = 1560, SAT_TW = 13, SAT_TH = 16;
+
+  function mercX(lon) { return ((lon + 180) / 360) * Z12_N; }
+  function mercY(lat) {
+    const r = (lat * Math.PI) / 180;
+    return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * Z12_N;
+  }
+
+  let TIMELINE = { duration: 56.42, sentences: [] };
+  let CORR_IMG = null;
+  let SAT_IMG = null;
+  let GEO = null;
+  let PARSED_COUNTIES = [];
+
+  // 100% 高德 Web 服务 API 实测并转 WGS-84 的真实站位与参照点（零估算）
+  const PINS = {
+    xahl:  { name: '雄安航站楼', sub: '安新·地下站', lon: 115.938063, lat: 39.007989, col: '#38BDF8', grp: 'xa_w' },
+    jrd:   { name: '金融岛',     sub: '安新·地下站', lon: 115.956005, lat: 39.008078, col: '#38BDF8', grp: 'xa_w' },
+    univ:  { name: '大学站',     sub: '容城·原东二', lon: 115.993977, lat: 39.014105, col: '#38BDF8', grp: 'xa_w' },
+    xz:    { name: '雄州',       sub: '雄县·高架站', lon: 116.096614, lat: 39.011055, col: '#FACC15', grp: 'xa_e' },
+    xas:   { name: '雄安站',     sub: '雄县·高铁枢纽', lon: 116.155565, lat: 39.055213, col: '#FACC15', grp: 'xa_e' },
+    zg:    { name: '昝岗',       sub: '雄县·支线站', lon: 116.179281, lat: 39.077583, col: '#F59E0B', grp: 'xa_e' },
+    bzkfq: { name: '霸州开发区', sub: '廊坊·高架站', lon: 116.334261, lat: 39.169697, col: '#4ADE80', grp: 'lf' },
+    yqlk:  { name: '永清临空',   sub: '廊坊·高架站', lon: 116.460049, lat: 39.334534, col: '#4ADE80', grp: 'lf' },
+    dxjc:  { name: '大兴机场',   sub: '贯通地铁大兴线', lon: 116.410417, lat: 39.511947, col: '#F472B6', grp: 'bj' },
+    dxxc:  { name: '大兴新城',   sub: '北京大兴',   lon: 116.359343, lat: 39.734228, col: '#F472B6', grp: 'bj' },
+    cq:    { name: '草桥',       sub: '南三环·换10/19', lon: 116.345222, lat: 39.844528, col: '#F472B6', grp: 'bj' },
+    lz:    { name: '丽泽商务区', sub: '北延在建',   lon: 116.325459, lat: 39.866683, col: '#C084FC', grp: 'bj_ext' },
+    rd:    { name: '容东片区',   sub: '未设站·绕开', lon: 115.910742, lat: 39.063086, col: '#EF4444', grp: 'bypass' },
+    rc:    { name: '容城老城',   sub: '未设站·绕开', lon: 115.855727, lat: 39.042556, col: '#EF4444', grp: 'bypass' },
+  };
+  for (const k of Object.keys(PINS)) {
+    PINS[k].mx = mercX(PINS[k].lon);
+    PINS[k].my = mercY(PINS[k].lat);
+  }
+
+  const TRUNK_KEYS = ['xahl', 'jrd', 'univ', 'xz', 'xas', 'bzkfq', 'yqlk', 'dxjc', 'dxxc', 'cq'];
+  const BRANCH_KEYS = ['xas', 'zg'];
+  const EXT_KEYS = ['cq', 'lz'];
+
+  function prepareGeo(geoData) {
+    GEO = geoData;
+    PARSED_COUNTIES = [];
+    if (!GEO || !GEO.counties) return;
+    for (const id of ['rongcheng', 'xiongxian', 'anxin']) {
+      const c = GEO.counties[id];
+      if (!c) continue;
+      const rings = [];
+      for (const poly of c.polygons) {
+        for (const ring of poly) {
+          rings.push({ mpts: ring.map(([lo, la]) => [mercX(lo), mercY(la)]) });
+        }
+      }
+      PARSED_COUNTIES.push({
+        id,
+        name: c.name,
+        color: c.color,
+        centroidM: [mercX(c.centroid[0]), mercY(c.centroid[1])],
+        rings,
+      });
+    }
+  }
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function easeInOut(t) { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); }
+  function easeOut(t) { t = clamp(t, 0, 1); return 1 - Math.pow(1 - t, 3); }
+
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function projM(mx, my, cam) {
+    return {
+      x: W * 0.5 + (mx - cam.mx) * cam.tilePx,
+      y: cam.cy + (my - cam.my) * cam.tilePx,
+    };
+  }
+
+  // 6 幕运镜中心与缩放层级（保证全廊道与特写均精准居中在 140..820 视窗内）
+  const VIEW_ALL    = [mercX(116.175), mercY(39.395), 46];
+  const VIEW_WEST   = [mercX(115.925), mercY(39.035), 295];
+  const VIEW_EAST   = [mercX(116.110), mercY(39.044), 275];
+  const VIEW_LF     = [mercX(116.320), mercY(39.275), 92];
+  const VIEW_BJ     = [mercX(116.365), mercY(39.655), 108];
+  const VIEW_END    = [mercX(116.175), mercY(39.395), 46];
+
+  function getCamera(sec) {
+    const s = TIMELINE.sentences;
+    if (!s || s.length < 6) {
+      return { mx: VIEW_ALL[0], my: VIEW_ALL[1], tilePx: VIEW_ALL[2], cy: H * 0.250 };
+    }
+    const endT = TIMELINE.duration + 0.35;
+    const keys = [
+      [0.0,           ...VIEW_ALL,  0.250],
+      [s[1].a - 0.15, ...VIEW_ALL,  0.250],
+      [s[1].a + 0.9,  ...VIEW_WEST, 0.268], // 推近安新/容城起点+绕开容东容城老城
+      [s[2].a - 0.15, ...VIEW_WEST, 0.268],
+      [s[2].a + 0.9,  ...VIEW_EAST, 0.268], // 东移雄县三站（雄州/雄安站/昝岗）
+      [s[3].a - 0.15, ...VIEW_EAST, 0.268],
+      [s[3].a + 0.9,  ...VIEW_LF,   0.260], // 飞越霸州开发区→永清临空→大兴机场
+      [s[4].a - 0.15, ...VIEW_LF,   0.260],
+      [s[4].a + 0.9,  ...VIEW_BJ,   0.248], // 贯通大兴机场线→大兴新城→草桥→丽泽
+      [s[5].a - 0.15, ...VIEW_BJ,   0.248],
+      [s[5].a + 1.0,  ...VIEW_END,  0.250], // 拉高看清全廊道
+      [endT,          ...VIEW_END,  0.250],
+    ];
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k0 = keys[i], k1 = keys[i + 1];
+      if (sec <= k1[0]) {
+        const u = easeInOut((sec - k0[0]) / Math.max(0.001, k1[0] - k0[0]));
+        return {
+          mx: lerp(k0[1], k1[1], u),
+          my: lerp(k0[2], k1[2], u),
+          tilePx: lerp(k0[3], k1[3], u),
+          cy: H * lerp(k0[4], k1[4], u),
+        };
+      }
+    }
+    return { mx: VIEW_END[0], my: VIEW_END[1], tilePx: VIEW_END[2], cy: H * 0.250 };
+  }
+
+  // 严格单调降序分幕函数（严禁 findIndex，杜绝句间停顿闪回第 0 幕）
+  function getActIndex(sec, s) {
+    if (!s || s.length < 6) return 0;
+    for (let i = s.length - 1; i >= 1; i--) {
+      if (sec >= s[i].a - 0.10) return i;
+    }
+    return 0;
+  }
+
+  function drawSatellite(cam) {
+    ctx.fillStyle = '#040912';
+    ctx.fillRect(0, 0, W, H);
+    if (CORR_IMG) {
+      const p0 = projM(CORR_X0, CORR_Y0, cam);
+      ctx.drawImage(CORR_IMG, p0.x, p0.y, CORR_TW * cam.tilePx, CORR_TH * cam.tilePx);
+    }
+    if (SAT_IMG) {
+      const p1 = projM(SAT_X0, SAT_Y0, cam);
+      ctx.drawImage(SAT_IMG, p1.x, p1.y, SAT_TW * cam.tilePx, SAT_TH * cam.tilePx);
+    }
+    const topV = ctx.createLinearGradient(0, 0, 0, 175);
+    topV.addColorStop(0, 'rgba(4, 9, 18, 0.88)');
+    topV.addColorStop(1, 'rgba(4, 9, 18, 0.0)');
+    ctx.fillStyle = topV;
+    ctx.fillRect(0, 0, W, 175);
+
+    const botV = ctx.createLinearGradient(0, 740, 0, 1020);
+    botV.addColorStop(0, 'rgba(4, 9, 18, 0.0)');
+    botV.addColorStop(0.55, 'rgba(4, 9, 18, 0.82)');
+    botV.addColorStop(1, 'rgba(4, 9, 18, 0.96)');
+    ctx.fillStyle = botV;
+    ctx.fillRect(0, 740, W, 1180);
+  }
+
+  function drawCounties(cam, act, sec) {
+    if (PARSED_COUNTIES.length === 0) return;
+    const focusRcAx = act === 1 ? 1.0 : 0.2;
+    const focusXx = act === 2 ? 1.0 : 0.2;
+    for (const c of PARSED_COUNTIES) {
+      let fillAlpha = 0.05;
+      let strokeAlpha = 0.45;
+      let lw = 2.0;
+      if (act === 1 && (c.id === 'anxin' || c.id === 'rongcheng')) {
+        fillAlpha = 0.14; strokeAlpha = 0.92; lw = 4.0;
+      } else if (act === 2 && c.id === 'xiongxian') {
+        fillAlpha = 0.15; strokeAlpha = 0.95; lw = 4.2;
+      } else if (act === 0 || act === 5) {
+        fillAlpha = 0.10; strokeAlpha = 0.72; lw = 2.6;
+      }
+      ctx.save();
+      ctx.fillStyle = c.color;
+      ctx.globalAlpha = fillAlpha;
+      for (const ring of c.rings) {
+        ctx.beginPath();
+        ring.mpts.forEach(([mx, my], i) => {
+          const p = projM(mx, my, cam);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalAlpha = strokeAlpha;
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = lw;
+      ctx.shadowColor = c.color;
+      ctx.shadowBlur = lw * 2.5;
+      for (const ring of c.rings) {
+        ctx.beginPath();
+        ring.mpts.forEach(([mx, my], i) => {
+          const p = projM(mx, my, cam);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    void focusRcAx; void focusXx; void sec;
+  }
+
+  function drawPolyline(keys, cam, color, width, dash, glowAlpha, prog) {
+    const pts = keys.map((k) => projM(PINS[k].mx, PINS[k].my, cam));
+    if (pts.length < 2) return pts;
+    const segLens = [];
+    let totalLen = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      segLens.push(d);
+      totalLen += d;
+    }
+    const targetLen = clamp(prog, 0, 1) * totalLen;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    let acc = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = segLens[i];
+      if (acc + d <= targetLen) {
+        ctx.lineTo(pts[i + 1].x, pts[i + 1].y);
+        acc += d;
+      } else {
+        const frac = d > 0 ? (targetLen - acc) / d : 0;
+        ctx.lineTo(lerp(pts[i].x, pts[i + 1].x, frac), lerp(pts[i].y, pts[i + 1].y, frac));
+        break;
+      }
+    }
+    if (dash) ctx.setLineDash(dash);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (glowAlpha > 0) {
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = glowAlpha;
+      ctx.lineWidth = width * 2.6;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 16;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.96;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.shadowBlur = 8;
+    ctx.stroke();
+    ctx.restore();
+    return pts;
+  }
+
+  function pointAlong(keys, cam, u) {
+    const pts = keys.map((k) => projM(PINS[k].mx, PINS[k].my, cam));
+    let total = 0;
+    const lens = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      lens.push(d); total += d;
+    }
+    let rem = clamp(u, 0, 1) * total;
+    for (let i = 0; i < lens.length; i++) {
+      if (rem <= lens[i] || i === lens.length - 1) {
+        const f = lens[i] > 0 ? rem / lens[i] : 0;
+        return { x: lerp(pts[i].x, pts[i + 1].x, f), y: lerp(pts[i].y, pts[i + 1].y, f) };
+      }
+      rem -= lens[i];
+    }
+    return pts[0];
+  }
+
+  function drawPinLabel(p, label, sub, col, ox, oy, alignLeft, drawLeader, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (drawLeader) {
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + ox, p.y + oy);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = alpha * 0.72;
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+    }
+    ctx.font = `700 22px ${FONT}`;
+    const w1 = ctx.measureText(label).width;
+    ctx.font = `600 17px ${FONT}`;
+    const w2 = sub ? ctx.measureText(sub).width : 0;
+    const bw = Math.max(w1, w2) + 22;
+    const bh = sub ? 52 : 34;
+    const bx = alignLeft ? (p.x + ox) : (p.x + ox - bw);
+    const by = p.y + oy - bh / 2;
+
+    roundRectPath(bx, by, bw, bh, 8);
+    ctx.fillStyle = 'rgba(6, 13, 25, 0.90)';
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = `700 22px ${FONT}`;
+    ctx.fillText(label, bx + 11, by + 6);
+    if (sub) {
+      ctx.fillStyle = col;
+      ctx.font = `600 16px ${FONT}`;
+      ctx.fillText(sub, bx + 11, by + 30);
+    }
+    ctx.restore();
+  }
+
+  function drawRouteAndStations(cam, act, sec, s) {
+    // 渐进亮起主干线 + 支线 + 北延虚线
+    const trunkProg = act === 0 ? easeOut(clamp((sec - 0.1) / 3.8, 0.25, 1.0)) : 1.0;
+    drawPolyline(['xahl', 'jrd', 'univ', 'xz', 'xas', 'bzkfq', 'yqlk', 'dxjc'], cam, '#38BDF8', 5.4, null, 0.26, trunkProg);
+    drawPolyline(['dxjc', 'dxxc', 'cq'], cam, '#F472B6', 5.0, null, 0.24, act >= 4 || act === 0 || act === 5 ? 1.0 : 0.75);
+    drawPolyline(BRANCH_KEYS, cam, '#F59E0B', 4.6, null, 0.22, act >= 2 || act === 0 || act === 5 ? 1.0 : 0.6);
+    drawPolyline(EXT_KEYS, cam, '#C084FC', 4.0, [9, 8], 0.14, 1.0);
+
+    // 高速列车流动脉冲点（200km/h 视觉动感）
+    const pulseU = (sec * 0.18) % 1.0;
+    const trk = pointAlong(TRUNK_KEYS, cam, pulseU);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(trk.x, trk.y, 13, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(trk.x, trk.y, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fill();
+    ctx.restore();
+
+    // 画全部站圆点
+    const mainKeys = ['xahl', 'jrd', 'univ', 'xz', 'xas', 'zg', 'bzkfq', 'yqlk', 'dxjc', 'dxxc', 'cq', 'lz'];
+    for (const k of mainKeys) {
+      const pin = PINS[k];
+      const p = projM(pin.mx, pin.my, cam);
+      if (p.y > 835 || p.y < 120) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, cam.tilePx > 200 ? 10 : 7.5, 0, Math.PI * 2);
+      ctx.fillStyle = pin.col;
+      ctx.fill();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 绕开的容东/容城老城红圈（Act 0 / Act 1 / Act 5 高亮）
+    if (act === 0 || act === 1 || act === 5) {
+      for (const bk of ['rd', 'rc']) {
+        const pin = PINS[bk];
+        const p = projM(pin.mx, pin.my, cam);
+        if (p.y > 835 || p.y < 120) continue;
+        const pulse = 1 + 0.25 * Math.sin(sec * 5.0);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, (cam.tilePx > 200 ? 15 : 10) * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle = '#EF4444';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, cam.tilePx > 200 ? 7 : 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#EF4444';
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 按幕精细避让标注，确保近距离站绝不压字
+    if (act === 0 || act === 5) {
+      drawPinLabel(projM(PINS.xahl.mx, PINS.xahl.my, cam), '雄安起点 · 6站', '安新2 · 容城1 · 雄县3', '#38BDF8', -16, 44, false, true);
+      drawPinLabel(projM(PINS.rd.mx, PINS.rd.my, cam), '容东 / 容城老城', '主线南侧绕开·未设站', '#EF4444', -26, -34, false, true);
+      drawPinLabel(projM(PINS.bzkfq.mx, PINS.bzkfq.my, cam), '霸州开发区', '廊坊段第1站', '#4ADE80', 22, 16, true, true);
+      drawPinLabel(projM(PINS.yqlk.mx, PINS.yqlk.my, cam), '永清临空', '廊坊段第2站', '#4ADE80', 22, -6, true, true);
+      drawPinLabel(projM(PINS.dxjc.mx, PINS.dxjc.my, cam), '大兴机场', '约30分钟直抵', '#F472B6', 24, 4, true, true);
+      drawPinLabel(projM(PINS.dxxc.mx, PINS.dxxc.my, cam), '大兴新城', '贯通北京地铁', '#F472B6', -24, 6, false, true);
+      drawPinLabel(projM(PINS.cq.mx, PINS.cq.my, cam), '草桥站（南三环）', '约1小时 · 换10/19号线', '#F472B6', 24, 14, true, true);
+      drawPinLabel(projM(PINS.lz.mx, PINS.lz.my, cam), '丽泽商务区', '北延在建', '#C084FC', -22, 16, false, true);
+    } else if (act === 1) {
+      drawPinLabel(projM(PINS.rc.mx, PINS.rc.my, cam), '容城老城', '未设站·北侧绕开', '#EF4444', -18, -42, false, true);
+      drawPinLabel(projM(PINS.rd.mx, PINS.rd.my, cam), '容东片区', '成熟居住区·未设站', '#EF4444', 22, -24, true, true);
+      drawPinLabel(projM(PINS.xahl.mx, PINS.xahl.my, cam), '雄安航站楼', '安新·起点地下站', '#38BDF8', -24, -48, false, true);
+      drawPinLabel(projM(PINS.jrd.mx, PINS.jrd.my, cam), '金融岛', '安新·地下站', '#38BDF8', 0, 58, true, true);
+      drawPinLabel(projM(PINS.univ.mx, PINS.univ.my, cam), '大学站', '容城·原东二/五组团', '#38BDF8', 22, -36, true, true);
+    } else if (act === 2) {
+      drawPinLabel(projM(PINS.univ.mx, PINS.univ.my, cam), '大学站(容城)', '西来方向', '#94A3B8', 14, -42, true, true);
+      drawPinLabel(projM(PINS.xz.mx, PINS.xz.my, cam), '雄州站', '雄县·县城北高架站', '#FACC15', -18, 48, true, true);
+      drawPinLabel(projM(PINS.xas.mx, PINS.xas.my, cam), '雄安站', '雄县·高铁快线双枢纽', '#FACC15', -24, -36, false, true);
+      drawPinLabel(projM(PINS.zg.mx, PINS.zg.my, cam), '昝岗站', '雄县·车辆段支线站', '#F59E0B', 20, -28, true, true);
+    } else if (act === 3) {
+      drawPinLabel(projM(PINS.xas.mx, PINS.xas.my, cam), '雄安站', '出雄安往东北', '#FACC15', -22, -22, false, true);
+      drawPinLabel(projM(PINS.zg.mx, PINS.zg.my, cam), '昝岗', '支线', '#F59E0B', 20, 20, true, true);
+      drawPinLabel(projM(PINS.bzkfq.mx, PINS.bzkfq.my, cam), '霸州开发区站', '廊坊第1站 · 经开区', '#4ADE80', 26, 12, true, true);
+      drawPinLabel(projM(PINS.yqlk.mx, PINS.yqlk.my, cam), '永清临空站', '廊坊第2站 · 紧邻机场', '#4ADE80', -24, -10, false, true);
+      drawPinLabel(projM(PINS.dxjc.mx, PINS.dxjc.my, cam), '大兴机场站', '出永清北上直抵', '#F472B6', 24, 14, true, true);
+    } else if (act === 4) {
+      drawPinLabel(projM(PINS.dxjc.mx, PINS.dxjc.my, cam), '大兴机场站', '跨省贯通大兴机场线', '#F472B6', 24, -18, true, true);
+      drawPinLabel(projM(PINS.dxxc.mx, PINS.dxxc.my, cam), '大兴新城站', '北京大兴区', '#F472B6', -24, 6, false, true);
+      drawPinLabel(projM(PINS.cq.mx, PINS.cq.my, cam), '草桥站（南三环）', '换乘10号线 / 19号线', '#F472B6', 24, 16, true, true);
+      drawPinLabel(projM(PINS.lz.mx, PINS.lz.my, cam), '丽泽商务区站', '北延在建中', '#C084FC', -24, -18, false, true);
+    }
+    void s;
+  }
+
+  function drawTopBar(act) {
+    // 顶部角标与 EOX 卫星必带署名 + 左上角图例
+    ctx.save();
+    roundRectPath(52, 54, 480, 44, 22);
+    ctx.fillStyle = 'rgba(6, 13, 25, 0.84)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(78, 76, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = `700 20px ${FONT}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText('淀边儿生活 · 空间纪录片 · 第 4 期', 96, 77);
+
+    // 署名（右上避开 140px 留白或左上第二行）
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
+    ctx.font = `500 17px ${FONT}`;
+    ctx.fillText('卫星影像：Copernicus Sentinel-2 · 2025（EOX 制作）', 968, 77);
+    ctx.textAlign = 'left';
+
+    // 左上角图例安全区（固定不压地图中心）
+    roundRectPath(52, 114, 260, 128, 12);
+    ctx.fillStyle = 'rgba(6, 13, 25, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const leg = [
+      ['#38BDF8', '京雄快线 R1（雄安6站）'],
+      ['#4ADE80', '廊坊段（霸州/永清2站）'],
+      ['#F472B6', '北京大兴机场线贯通段'],
+      ['#EF4444', '主线绕开片区（未设站）'],
+    ];
+    leg.forEach(([col, txt], i) => {
+      const ly = 132 + i * 28;
+      ctx.fillStyle = col;
+      ctx.fillRect(68, ly + 4, 18, 6);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = `600 16px ${FONT}`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(txt, 96, ly);
+    });
+    ctx.restore();
+    void act;
+  }
+
+  function drawMetricBox(x, y, w, h, label, value, sub, accent) {
+    ctx.save();
+    roundRectPath(x, y, w, h, 14);
+    ctx.fillStyle = 'rgba(15, 25, 44, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = `600 20px ${FONT}`;
+    ctx.fillText(label, x + 18, y + 14);
+
+    ctx.fillStyle = accent;
+    ctx.font = `800 34px ${FONT}`;
+    ctx.fillText(value, x + 18, y + 46);
+
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = `500 18px ${FONT}`;
+    ctx.fillText(sub, x + 18, y + 96);
+    ctx.restore();
+  }
+
+  function drawActCard(sec, s) {
+    const act = getActIndex(sec, s);
+    const aStart = (s[act] && s[act].a) || 0;
+    const alpha = clamp((sec - (aStart - 0.12)) / 0.24, 0, 1);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    roundRectPath(CARD_X, CARD_Y, CARD_W, CARD_H, 24);
+    ctx.fillStyle = 'rgba(7, 14, 27, 0.94)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.40)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    const x = CARD_X + 32;
+    const w = CARD_W - 64;
+    ctx.textBaseline = 'top';
+
+    if (act === 0) {
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = `700 22px ${FONT}`;
+      ctx.fillText('官方公告实查 · 2026-11-25 雄安新区建交局', x, CARD_Y + 26);
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = `800 38px ${FONT}`;
+      ctx.fillText('《轨道快线乘客守则》二次征求意见', x, CARD_Y + 60);
+
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = `500 22px ${FONT}`;
+      ctx.fillText('“雄安新区至北京大兴国际机场快线已进入全线贯通试运行阶段”', x, CARD_Y + 112);
+
+      drawMetricBox(x,       CARD_Y + 166, 232, 134, '线路全长', '86.26 公里', '高架200 / 地下160 km/h', '#38BDF8');
+      drawMetricBox(x + 252, CARD_Y + 166, 232, 134, '新建车站', '8 座车站', '雄安6站 + 廊坊2站', '#FACC15');
+      drawMetricBox(x + 504, CARD_Y + 166, 232, 134, '贯通运营', '直入北京', '接大兴机场线至草桥', '#F472B6');
+
+      roundRectPath(x, CARD_Y + 324, w, 198, 16);
+      ctx.fillStyle = 'rgba(15, 25, 44, 0.72)';
+      ctx.fill();
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillText('核心悬念：一条200km/h市域快线，为啥呈现“南疏北偏东”？', x + 20, CARD_Y + 344);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = `500 22px ${FONT}`;
+      ctx.fillText('• 启动区南缘地下穿行：雄安航站楼 → 金融岛 → 大学站', x + 20, CARD_Y + 390);
+      ctx.fillText('• 容东安置区、容城老县城、安新老县城：均未设正线站点', x + 20, CARD_Y + 428);
+      ctx.fillText('• 2026-09-12 起全线贯通试运行，乘客守则征求意见至 12-25', x + 20, CARD_Y + 466);
+    } else if (act === 1) {
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = `700 22px ${FONT}`;
+      ctx.fillText('第一段 · 雄安西端 3 站落位（高德 + 官方县界实测）', x, CARD_Y + 26);
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = `800 38px ${FONT}`;
+      ctx.fillText('安新占 2 站、容城仅 1 站：绕开了谁？', x, CARD_Y + 60);
+
+      const rows = [
+        ['1. 雄安航站楼站', '安新县（启动区核心）', '地下站 · 值机行李托运', '#10B981'],
+        ['2. 金融岛站',     '安新县（中化/CBD东）', '地下站 · 金融总部核心', '#10B981'],
+        ['3. 大学站',       '容城县（原东二/五组团）', '地下站 · 疏解高校聚集', '#38BDF8'],
+        ['× 容东 / 容城老城', '容城县北部/西部', '规划线擦南而过·未设站', '#EF4444'],
+      ];
+      rows.forEach(([st, cty, role, col], i) => {
+        const ry = CARD_Y + 130 + i * 94;
+        roundRectPath(x, ry, w, 80, 14);
+        ctx.fillStyle = 'rgba(15, 25, 44, 0.86)';
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = `800 26px ${FONT}`;
+        ctx.fillText(st, x + 20, ry + 14);
+        ctx.fillStyle = col;
+        ctx.font = `700 21px ${FONT}`;
+        ctx.fillText(cty, x + 20, ry + 48);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `600 22px ${FONT}`;
+        ctx.fillText(role, x + w - 20, ry + 28);
+        ctx.textAlign = 'left';
+      });
+    } else if (act === 2) {
+      ctx.fillStyle = '#FACC15';
+      ctx.font = `700 22px ${FONT}`;
+      ctx.fillText('第二段 · 雄县连落 3 站 + 2026-06-17 票价听证方案', x, CARD_Y + 26);
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = `800 38px ${FONT}`;
+      ctx.fillText('雄安内部 6 站封顶 8 元，雄县成站点大赢家', x, CARD_Y + 60);
+
+      drawMetricBox(x,       CARD_Y + 126, 232, 134, '雄州站', '雄县县城北', '高架站·唯一县城边站点', '#FACC15');
+      drawMetricBox(x + 252, CARD_Y + 126, 232, 134, '雄安站', '高铁共构站', '换京雄城际/雄忻/雄商', '#FACC15');
+      drawMetricBox(x + 504, CARD_Y + 126, 232, 134, '昝岗站', '车辆段支线', '地面站·接雄安高新区', '#F59E0B');
+
+      roundRectPath(x, CARD_Y + 284, w, 240, 16);
+      ctx.fillStyle = 'rgba(15, 25, 44, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FACC15';
+      ctx.font = `800 25px ${FONT}`;
+      ctx.fillText('《雄安发改局 · 2026-06-17 听证票价方案（内部段）》', x + 22, CARD_Y + 304);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = `700 23px ${FONT}`;
+      ctx.fillText('• 起步与封顶：4公里内 3 元 → 4-12km 每4km +1 元 → 最高 8 元封顶', x + 22, CARD_Y + 350);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = `500 21px ${FONT}`;
+      ctx.fillText('• 通勤日票：内部段 1日票 15 元 / 3日票 40 元 / 5日票 60 元（不限次）', x + 22, CARD_Y + 394);
+      ctx.fillText('• 累乘折扣：自然月内内部段支出满 70 元后，当月后续乘车 9 折', x + 22, CARD_Y + 432);
+      ctx.fillText('• 从安新航站楼坐到雄安站/昝岗，全程横穿雄安封顶只要 8 块钱', x + 22, CARD_Y + 470);
+    } else if (act === 3) {
+      ctx.fillStyle = '#4ADE80';
+      ctx.font = `700 22px ${FONT}`;
+      ctx.fillText('第三段 · 廊坊南部两市县落地（高德实测）', x, CARD_Y + 26);
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = `800 38px ${FONT}`;
+      ctx.fillText('霸州开发区 + 永清临空：直接入网京雄地铁', x, CARD_Y + 60);
+
+      drawMetricBox(x,       CARD_Y + 128, 360, 150, '廊坊第 1 站 · 霸州市', '霸州开发区站', '出雄安站东北第一站 · 高架站', '#4ADE80');
+      drawMetricBox(x + 376, CARD_Y + 128, 360, 150, '廊坊第 2 站 · 永清县', '永清临空站', '紧贴临空区 · 向北直抵大兴机场', '#4ADE80');
+
+      roundRectPath(x, CARD_Y + 302, w, 222, 16);
+      ctx.fillStyle = 'rgba(15, 25, 44, 0.85)';
+      ctx.fill();
+      ctx.fillStyle = '#4ADE80';
+      ctx.font = `800 25px ${FONT}`;
+      ctx.fillText('为什么霸州和永清最吃香？', x + 22, CARD_Y + 322);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = `500 22px ${FONT}`;
+      ctx.fillText('1. 过去去北京要转高速大巴，现在家门口上 200km/h 市域快线', x + 22, CARD_Y + 368);
+      ctx.fillText('2. 双向通吃：南下进雄安高铁站/启动区，北上直达机场与南三环', x + 22, CARD_Y + 410);
+      ctx.fillText('3. 官方《听证优惠方案》专门点名：北京~廊坊 / 廊坊~雄安均可办月票', x + 22, CARD_Y + 452);
+    } else if (act === 4) {
+      ctx.fillStyle = '#F472B6';
+      ctx.font = `700 22px ${FONT}`;
+      ctx.fillText('第四段 · 贯通北京地铁大兴机场线 + 跨城账本', x, CARD_Y + 26);
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = `800 38px ${FONT}`;
+      ctx.fillText('半小时进机场 · 一小时到南三环草桥站', x, CARD_Y + 60);
+
+      drawMetricBox(x,       CARD_Y + 126, 232, 134, '外部段基准价', '0.79 元/公里', '浮动区间 0.60–0.89 元', '#F472B6');
+      drawMetricBox(x + 252, CARD_Y + 126, 232, 134, '通勤月票折', '最低 65 折', '20/30/45次: 85/75/65折', '#38BDF8');
+      drawMetricBox(x + 504, CARD_Y + 126, 232, 134, '空轨联运票', '原价 8 折', '大兴机场到离港含商务厢', '#C084FC');
+
+      roundRectPath(x, CARD_Y + 284, w, 240, 16);
+      ctx.fillStyle = 'rgba(15, 25, 44, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.45)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = '#F472B6';
+      ctx.font = `800 25px ${FONT}`;
+      ctx.fillText('贯通运营细节（官方二次乘客守则 + 票价听证附件）', x + 22, CARD_Y + 304);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = `600 22px ${FONT}`;
+      ctx.fillText('• 不用下车换乘：跨入大兴机场后直接沿北京大兴机场线跑向市区', x + 22, CARD_Y + 350);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = `500 21px ${FONT}`;
+      ctx.fillText('• 草桥站换乘北京地铁 10 号线、19 号线；北延丽泽商务区正在施工', x + 22, CARD_Y + 392);
+      ctx.fillText('• 成本调查（发改局公告）：单位载客公里成本 0.728 元/人·公里', x + 22, CARD_Y + 432);
+      ctx.fillText('• 跨省规则（守则第二条）：进京段执行北京轨交法规，实行实名制乘车', x + 22, CARD_Y + 472);
+    } else {
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = `700 22px ${FONT}`;
+      ctx.fillText('全线总账 · 8 座新建车站空间分布一览', x, CARD_Y + 26);
+
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = `800 38px ${FONT}`;
+      ctx.fillText('一条快线重绘京雄廊空间版图', x, CARD_Y + 60);
+
+      const summary = [
+        ['安新县（2 站）', '雄安航站楼 · 金融岛', '承接央企总部与机场值机客流', '#10B981'],
+        ['容城县（1 站）', '大学站（原东二组团）', '服务高校区；老城与容东未设站', '#38BDF8'],
+        ['雄县（3 站）',   '雄州 · 雄安站 · 昝岗', '站点最多，串联县城+高铁+高新', '#FACC15'],
+        ['廊坊（2 站）',   '霸州开发区 · 永清临空', '跨省接大兴机场线，1h进南三环', '#4ADE80'],
+      ];
+      summary.forEach(([loc, sts, desc, col], i) => {
+        const ry = CARD_Y + 128 + i * 96;
+        roundRectPath(x, ry, w, 82, 14);
+        ctx.fillStyle = 'rgba(15, 25, 44, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.fillStyle = col;
+        ctx.font = `800 25px ${FONT}`;
+        ctx.fillText(loc, x + 20, ry + 14);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = `700 24px ${FONT}`;
+        ctx.fillText(sts, x + 225, ry + 14);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = `500 19px ${FONT}`;
+        ctx.fillText(desc, x + 225, ry + 49);
+      });
+    }
+    ctx.restore();
+  }
+
+  function wrapLines(text, maxW) {
+    const out = [];
+    let cur = '';
+    for (const ch of text) {
+      const test = cur + ch;
+      if (ctx.measureText(test).width > maxW && cur.length > 0) {
+        out.push(cur);
+        cur = ch;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  function drawSubtitle(sec, s) {
+    // 字幕底边距底 ≥ 400px (y <= 1520)；若超2行自动微缩字号，绝不裁字
+    const active = s.find((x) => sec >= x.a - 0.04 && sec <= x.b + 0.25);
+    if (!active) return;
+    const txt = active.text;
+    ctx.save();
+    let fSize = 27;
+    ctx.font = `700 ${fSize}px ${FONT}`;
+    let lines = wrapLines(txt, 820);
+    if (lines.length > 2) {
+      fSize = 24;
+      ctx.font = `700 ${fSize}px ${FONT}`;
+      lines = wrapLines(txt, 820);
+    }
+    const lh = Math.round(fSize * 1.38);
+    const bh = lines.length * lh + 22;
+    const by = 1510 - bh;
+    roundRectPath(86, by, 848, bh, 14);
+    ctx.fillStyle = 'rgba(4, 9, 18, 0.88)';
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.92)';
+    ctx.fillStyle = '#FFFFFF';
+    lines.forEach((ln, i) => {
+      const ly = by + 11 + i * lh;
+      ctx.strokeText(ln, 510, ly);
+      ctx.fillText(ln, 510, ly);
+    });
+    ctx.restore();
+  }
+
+  window.__initCinema = async (timeline, corrUrl, satUrl, geoData) => {
+    TIMELINE = timeline;
+    prepareGeo(geoData);
+    const loadImg = (src) => new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = rej;
+      im.src = src;
+    });
+    [CORR_IMG, SAT_IMG] = await Promise.all([loadImg(corrUrl), loadImg(satUrl)]);
+  };
+
+  window.renderAt = (sec) => {
+    const s = TIMELINE.sentences || [];
+    const cam = getCamera(sec);
+    const act = getActIndex(sec, s);
+
+    drawSatellite(cam);
+    drawCounties(cam, act, sec);
+    drawRouteAndStations(cam, act, sec, s);
+    drawTopBar(act);
+    // 底部 1420..1920 渐变遮罩，避免下方线框抢镜
+    const lowFade = ctx.createLinearGradient(0, 1400, 0, 1600);
+    lowFade.addColorStop(0, 'rgba(4, 9, 18, 0.0)');
+    lowFade.addColorStop(1, 'rgba(4, 9, 18, 0.96)');
+    ctx.fillStyle = lowFade;
+    ctx.fillRect(0, 1400, W, 520);
+    drawActCard(sec, s);
+    drawSubtitle(sec, s);
+
+    return canvas.toDataURL('image/jpeg', 0.90);
+  };
+})();
+</script>
+</body>
+</html>

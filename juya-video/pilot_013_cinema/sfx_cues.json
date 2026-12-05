@@ -1,0 +1,54 @@
+{
+  "cues": [
+    {
+      "time_sec": 0.0,
+      "sfx": "boom_sub",
+      "gain_db": -2.0
+    },
+    {
+      "time_sec": 4.5,
+      "sfx": "whoosh_soft",
+      "gain_db": -5.0
+    },
+    {
+      "time_sec": 11.09,
+      "sfx": "whoosh_soft",
+      "gain_db": -5.0
+    },
+    {
+      "time_sec": 17.54,
+      "sfx": "whoosh_soft",
+      "gain_db": -5.0
+    },
+    {
+      "time_sec": 23.14,
+      "sfx": "whoosh_soft",
+      "gain_db": -5.0
+    },
+    {
+      "time_sec": 31.07,
+      "sfx": "whoosh_soft",
+      "gain_db": -5.0
+    },
+    {
+      "time_sec": 36.86,
+      "sfx": "whoosh_soft",
+      "gain_db": -5.0
+    },
+    {
+      "time_sec": 17.66,
+      "sfx": "pop_card",
+      "gain_db": -6.0
+    },
+    {
+      "time_sec": 23.26,
+      "sfx": "pop_card",
+      "gain_db": -6.0
+    },
+    {
+      "time_sec": 31.19,
+      "sfx": "pop_card",
+      "gain_db": -6.0
+    }
+  ]
+}

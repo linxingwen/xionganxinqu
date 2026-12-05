@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+@font-face {
+  font-family: 'NotoSerifVF';
+  src: url('file:///C:/Windows/Fonts/NotoSerifSC-VF.ttf') format('truetype');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'NotoSansVF';
+  src: url('file:///C:/Windows/Fonts/NotoSansSC-VF.ttf') format('truetype');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'Bahn';
+  src: url('file:///C:/Windows/Fonts/bahnschrift.ttf') format('truetype');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'Cascadia';
+  src: url('file:///C:/Windows/Fonts/CascadiaMono.ttf') format('truetype');
+  font-weight: 200 800;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  background: #05080F;
+}
+canvas { display: block; width: 1080px; height: 1920px; }
+.font-prewarm {
+  position: absolute;
+  left: -9999px;
+  top: -9999px;
+  opacity: 0;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+<div class="font-prewarm">
+  <span style="font-family:'NotoSerifVF';font-weight:900;">容城雄县安新启动区真相</span>
+  <span style="font-family:'NotoSansVF';font-weight:700;">中国华能中化矿产星网</span>
+  <span style="font-family:'NotoSansVF';font-weight:400;">官方县界卫星影像</span>
+  <span style="font-family:'Bahn';font-weight:700;">0123456789km²</span>
+  <span style="font-family:'Cascadia';font-weight:600;">VISUAL INVESTIGATION · WGS-84</span>
+</div>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+const W = 1080, H = 1920;
+const Z12_N = 4096, SAT_X0 = 3361, SAT_Y0 = 1560, SAT_TW = 13, SAT_TH = 16;
+
+// 100% 高德 geo_lookup.mjs 实测 + 官方三县边界交叉核验坐标 (WGS-84)
+const LM = {
+  rongdong: { name: '容东片区',     lon: 115.910742, lat: 39.063086, county: 'rc' },
+  gwh:      { name: '新区管委会',   lon: 115.907533, lat: 39.047809, county: 'rc' },
+  starnet:  { name: '中国星网总部', lon: 115.944037, lat: 39.028415, county: 'rc' },
+  xuanwu:   { name: '雄安宣武医院', lon: 115.969758, lat: 39.028210, county: 'rc' },
+  bjtu:     { name: '北京交通大学', lon: 115.985607, lat: 39.025338, county: 'rc' },
+  cugb:     { name: '中国地质大学', lon: 115.999860, lat: 39.022461, county: 'rc' },
+  ustb:     { name: '北京科技大学', lon: 116.012056, lat: 39.030013, county: 'rc' },
+  bjfu:     { name: '北京林业大学', lon: 116.021871, lat: 39.030073, county: 'rc' },
+  huaneng:  { name: '中国华能总部', lon: 115.936472, lat: 39.010221, county: 'ax' },
+  guomao:   { name: '雄安国贸中心', lon: 115.939296, lat: 39.010349, county: 'ax' },
+  sinochem: { name: '中国中化大厦', lon: 115.941024, lat: 39.009935, county: 'ax' },
+  minmetals:{ name: '中国矿产总部', lon: 115.943467, lat: 39.010931, county: 'ax' },
+  terminal: { name: '雄安航站楼站', lon: 115.938063, lat: 39.007989, county: 'ax' },
+  jrd:      { name: '金融岛',       lon: 115.956277, lat: 39.004829, county: 'ax' },
+  dawang:   { name: '大王镇',       lon: 115.932328, lat: 38.983043, county: 'ax' },
+  xiongan:  { name: '雄安站',       lon: 116.153656, lat: 39.055739, county: 'xx' },
+  hitech:   { name: '雄安高新区',   lon: 116.142137, lat: 39.052451, county: 'xx' },
+  xiongdong:{ name: '雄东片区',     lon: 116.136726, lat: 39.019767, county: 'xx' },
+  xiongzhou:{ name: '雄州站',       lon: 116.096614, lat: 39.011055, county: 'xx' },
+};
+
+const COL = {
+  bg:   '#05080F',
+  ink:  '#F8F7F3',
+  rc:   '#7DD3FC', // 容城冰蓝
+  ax:   '#E8C67D', // 安新暖金
+  xx:   '#5EEAD4', // 雄县青翠
+  muted:'rgba(248, 247, 243, 0.72)',
+};
+
+const ACTS = [
+  {
+    tag: 'ACT 01 · FULL COUNTY OVERLAY',
+    title: ['“安新就在旁边站”？', '叠上官方县界'],
+    accent: '看真相',
+    accentCol: COL.ax,
+    deck: '把原三县公开行政县界叠上卫星图，逐一核对央企总部、高校与科创枢纽的真实落点。',
+    metrics: [
+      { num: '3', unit: '县同框', label: '容城 · 安新 · 雄县', sub: '陆域面积约 1,557 km²', col: COL.ink },
+      { num: '19', unit: '处', label: '实地地标双核验', sub: '高德实测 + 官方边界判定', col: COL.ax },
+      { num: '38', unit: 'km²', label: '核心启动区范围', sub: '横跨原容城与安新两县', col: COL.rc },
+    ],
+    cam0: [115.990, 39.005, 118],
+    cam1: [115.978, 39.012, 132],
+    spot: [1, 1, 1],
+  },
+  {
+    tag: 'ACT 02 · RONGCHENG SPOTLIGHT',
+    title: ['容城北侧确实占先：', '星网、高校与'],
+    accent: '管委会',
+    accentCol: COL.rc,
+    deck: '容东安置区、雄安新区管委会、宣武医院，加上首家迁驻的中国星网与四所高校都在容城界内。',
+    metrics: [
+      { num: '1/4', unit: '家', label: '首批疏解央企总部', sub: '中国星网 2024.10 首家入驻', col: COL.rc },
+      { num: '4', unit: '所', label: '首批疏解北京高校', sub: '北交 · 地大 · 北科 · 北林', col: COL.rc },
+      { num: '313.5', unit: 'km²', label: '原容城县陆域版图', sub: '统筹起步区北翼核心服务', col: COL.ink },
+    ],
+    cam0: [115.962, 39.035, 200],
+    cam1: [115.962, 39.035, 224],
+    spot: [1, 0, 0],
+  },
+  {
+    tag: 'ACT 03 · CROSS-BORDER REVERSAL',
+    title: ['跨界往南几百米：', '三家央企总部压在'],
+    accent: '安新',
+    accentCol: COL.ax,
+    deck: '启动区内的原县界一划开，中国华能、中国中化与中国矿产三大总部全落在安新大王镇。',
+    metrics: [
+      { num: '3/4', unit: '家', label: '首批央企落入安新', sub: '华能 · 中化 · 中国矿产', col: COL.ax },
+      { num: '大王镇', unit: '', label: '启动区南侧归属', sub: '华能 2025.10 已正式迁驻', col: COL.ax },
+      { num: '144', unit: 'm+', label: '距原容城—安新界', sub: '三大总部紧贴县界南侧', col: COL.ink },
+    ],
+    cam0: [115.946, 39.016, 425],
+    cam1: [115.946, 39.014, 465],
+    spot: [0, 1, 0],
+  },
+  {
+    tag: 'ACT 04 · ANXIN WATERFRONT & WETLAND',
+    title: ['国贸与金融岛也在安新，', '大半疆域守着'],
+    accent: '白洋淀',
+    accentCol: COL.ax,
+    deck: '雄安国贸、航站楼与金融岛均在原安新界内；而安新 727.1 平方公里大半是白洋淀生态底盘。',
+    metrics: [
+      { num: '3', unit: '大节点', label: '门户与金融地标', sub: '雄安国贸 · 航站楼 · 金融岛', col: COL.ax },
+      { num: '727.1', unit: 'km²', label: '三县中面积最大', sub: '几乎是容城与雄县之和', col: COL.ax },
+      { num: '生态', unit: '红线', label: '白洋淀湿地底盘', sub: '南侧大面积严控开发保水质', col: COL.ink },
+    ],
+    cam0: [115.945, 38.995, 208],
+    cam1: [115.948, 38.978, 178],
+    spot: [0, 1, 0],
+  },
+  {
+    tag: 'ACT 05 · XIONGXIAN EAST GATEWAY',
+    title: ['东翼雄县扛起门户：', '雄安站与高新区'],
+    accent: '成势',
+    accentCol: COL.xx,
+    deck: '从京雄城际雄安站、快线雄州站到雄东片区与雄安高新区，东翼承载着高铁枢纽与科创产业。',
+    metrics: [
+      { num: '516', unit: 'km²', label: '原雄县东翼版图', sub: '连接京雄城际与京雄快线', col: COL.xx },
+      { num: '双站', unit: '枢纽', label: '轨道门户集聚东翼', sub: '雄安站 + 京雄快线雄州站', col: COL.xx },
+      { num: '高新区', unit: '', label: '科创产业承载平台', sub: '雄东片区与研发产业联动', col: COL.ink },
+    ],
+    cam0: [116.122, 39.032, 222],
+    cam1: [116.126, 39.035, 245],
+    spot: [0, 0, 1],
+  },
+  {
+    tag: 'ACT 06 · UNIFIED XIONGAN SYNTHESIS',
+    title: ['启动区早已破界统管，', '三县本是'],
+    accent: '一盘棋',
+    accentCol: COL.ax,
+    deck: '老县界只是空间坐标的记忆，今日启动区由新区统一管辖——北疏解、南总部、东枢纽各自发力。',
+    metrics: [
+      { num: '破界', unit: '统管', label: '现行启动区体制', sub: '已归雄安新区管委会统筹', col: COL.ink },
+      { num: '3', unit: '翼分工', label: '北容城·南安新·东雄县', sub: '三县谁也没有“旁边站”', col: COL.ax },
+      { num: '38', unit: 'km²', label: '横跨原两县界融合', sub: '从蓝图一步步长成实景', col: COL.rc },
+    ],
+    cam0: [115.995, 39.012, 128],
+    cam1: [115.985, 39.005, 118],
+    spot: [1, 1, 1],
+  },
+];
+
+let ctx, tl, satImg, geo, grainPat;
+
+const mercX = (lon) => ((lon + 180) / 360) * Z12_N;
+const mercY = (lat) => ((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * Z12_N;
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeInOut = (t) => { t = clamp01(t); return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; };
+const easeOut = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+
+function loadImg(url) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+function traceCounty(c, projLL) {
+  for (const poly of c.polygons) {
+    for (const ring of poly) {
+      for (let i = 0; i < ring.length; i++) {
+        const p = projLL(ring[i][0], ring[i][1]);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+    }
+  }
+}
+
+// 严格单调降序边界判定（绝不用 findIndex！）
+function getActIndex(sec, s) {
+  for (let i = s.length - 1; i >= 0; i--) {
+    if (sec >= s[i].a - 0.12) return i;
+  }
+  return 0;
+}
+
+function getCameraAndOverlay(sec, s) {
+  const actIdx = getActIndex(sec, s);
+  const cur = s[actIdx];
+  const dur = Math.max(0.1, cur.b - cur.a);
+  const localP = clamp01((sec - cur.a) / dur);
+
+  let [lon, lat, tilePx] = [
+    lerp(ACTS[actIdx].cam0[0], ACTS[actIdx].cam1[0], easeInOut(localP)),
+    lerp(ACTS[actIdx].cam0[1], ACTS[actIdx].cam1[1], easeInOut(localP)),
+    lerp(ACTS[actIdx].cam0[2], ACTS[actIdx].cam1[2], easeInOut(localP)),
+  ];
+  let spot = [...ACTS[actIdx].spot];
+  const actAlphas = ACTS.map((_, idx) => (idx === actIdx ? 1 : 0));
+
+  // 在相邻幕切换区间 [-0.28s, +0.34s] 内：
+  // 1) 相机与聚光灯连续丝滑插值；
+  // 2) 文字与标注先在前半段淡出归零，再在后半段淡入，彻底杜绝双层汉字重影叠字！
+  for (let i = 1; i < s.length; i++) {
+    const tSwitch = s[i].a;
+    const tw0 = tSwitch - 0.28, tw1 = tSwitch + 0.34;
+    if (sec >= tw0 && sec <= tw1) {
+      const k = easeInOut((sec - tw0) / (tw1 - tw0));
+      const pEnd = ACTS[i - 1].cam1;
+      const nStart = ACTS[i].cam0;
+      lon = lerp(pEnd[0], nStart[0], k);
+      lat = lerp(pEnd[1], nStart[1], k);
+      tilePx = lerp(pEnd[2], nStart[2], k);
+      spot = [
+        lerp(ACTS[i - 1].spot[0], ACTS[i].spot[0], k),
+        lerp(ACTS[i - 1].spot[1], ACTS[i].spot[1], k),
+        lerp(ACTS[i - 1].spot[2], ACTS[i].spot[2], k),
+      ];
+      for (let j = 0; j < ACTS.length; j++) actAlphas[j] = 0;
+      if (sec < tSwitch) {
+        actAlphas[i - 1] = clamp01((tSwitch - sec) / 0.24);
+      } else {
+        actAlphas[i] = clamp01((sec - tSwitch) / 0.26);
+      }
+      break;
+    }
+  }
+  return { actIdx, lon, lat, tilePx, spot, actAlphas };
+}
+
+function fmtDMS(deg, posHem, negHem) {
+  const hem = deg >= 0 ? posHem : negHem;
+  const v = Math.abs(deg);
+  const d = Math.floor(v);
+  const m = Math.floor((v - d) * 60);
+  const s = Math.floor(((v - d) * 60 - m) * 60);
+  return `${d}°${String(m).padStart(2, '0')}'${String(s).padStart(2, '0')}"${hem}`;
+}
+
+function drawLineBorder(c, projLL, col, lw, glow, dash, alpha) {
+  if (alpha <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  traceCounty(c, projLL);
+  if (dash) ctx.setLineDash(dash);
+  if (glow > 0) {
+    ctx.shadowColor = col;
+    ctx.shadowBlur = glow;
+  }
+  ctx.strokeStyle = col;
+  ctx.lineWidth = lw;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCallout(projLL, lm, sub, ox, oy, align, col, alpha, emphasis = false) {
+  if (alpha <= 0.02) return;
+  const p = projLL(lm.lon, lm.lat);
+  const ex = p.x + ox, ey = p.y + oy;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // 外围声呐光环
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, emphasis ? 16 : 12, 0, Math.PI * 2);
+  ctx.fillStyle = col === COL.ax
+    ? 'rgba(232, 198, 125, 0.24)'
+    : col === COL.xx
+      ? 'rgba(94, 234, 212, 0.24)'
+      : 'rgba(125, 211, 252, 0.22)';
+  ctx.fill();
+
+  // 核心锚点
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, emphasis ? 6.5 : 5.2, 0, Math.PI * 2);
+  ctx.fillStyle = col;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#05080F';
+  ctx.stroke();
+
+  // 瑞士极细折线引线（无圆角背景盒）
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+  ctx.lineTo(p.x + ox * 0.34, ey);
+  ctx.lineTo(ex, ey);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = emphasis ? 1.8 : 1.4;
+  ctx.stroke();
+
+  const tx = align === 'right' ? ex - 8 : align === 'left' ? ex + 8 : ex;
+  ctx.textAlign = align;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.96)';
+  ctx.shadowBlur = 12;
+
+  ctx.textBaseline = 'bottom';
+  ctx.font = `700 ${emphasis ? 25 : 23}px NotoSansVF, sans-serif`;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(lm.name, tx, ey - 2);
+
+  if (sub) {
+    ctx.textBaseline = 'top';
+    ctx.font = '600 17px Cascadia, NotoSansVF, sans-serif';
+    ctx.fillStyle = col;
+    ctx.fillText(sub, tx, ey + 4);
+  }
+  ctx.restore();
+}
+
+function drawSmallDot(projLL, lm, col, alpha) {
+  if (alpha <= 0.02) return;
+  const p = projLL(lm.lon, lm.lat);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(125, 211, 252, 0.24)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 4.8, 0, Math.PI * 2);
+  ctx.fillStyle = col;
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = '#05080F';
+  ctx.stroke();
+  ctx.restore();
+}
+
+const NO_START_PUNCT = /^[，。、！？；：”’）\])】》]/;
+function wrapTextLines(text, maxW, font) {
+  ctx.font = font;
+  const lines = [];
+  let cur = '';
+  for (const ch of text) {
+    const nxt = cur + ch;
+    if (ctx.measureText(nxt).width > maxW && cur.length > 0 && !NO_START_PUNCT.test(ch)) {
+      lines.push(cur);
+      cur = ch;
+    } else {
+      cur = nxt;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function drawEditorialLayer(sec, s, actAlphas, camLon, camLat) {
+  // 1. 顶部常驻杂志眉栏（y=56..98）
+  const leftX = 68, rightX = 918;
+  ctx.save();
+  ctx.font = '600 17px Cascadia, sans-serif';
+  ctx.fillStyle = COL.ax;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('VISUAL INVESTIGATION · EP.05', leftX, 72);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(248, 247, 243, 0.78)';
+  ctx.fillText(`${fmtDMS(camLat, 'N', 'S')} · ${fmtDMS(camLon, 'E', 'W')}`, rightX, 72);
+
+  ctx.beginPath();
+  ctx.moveTo(leftX, 94);
+  ctx.lineTo(rightX, 94);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. 分幕大字标题 + 导语 + 底部去框三列数据栏
+  for (let i = 0; i < ACTS.length; i++) {
+    const a = actAlphas[i];
+    if (a <= 0.02) continue;
+    const act = ACTS[i];
+
+    ctx.save();
+    ctx.globalAlpha = a;
+
+    // 宋体特粗杂志标题
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+    ctx.shadowBlur = 24;
+    ctx.font = '900 58px NotoSerifVF, serif';
+    ctx.fillStyle = COL.ink;
+    ctx.fillText(act.title[0], leftX, 112);
+
+    ctx.fillText(act.title[1], leftX, 180);
+    const wPre = ctx.measureText(act.title[1]).width;
+    ctx.fillStyle = act.accentCol;
+    ctx.fillText(act.accent, leftX + wPre, 180);
+
+    // 导语短句
+    ctx.shadowBlur = 14;
+    const deckLines = wrapTextLines(act.deck, 835, '400 23px NotoSansVF, sans-serif');
+    ctx.font = '400 23px NotoSansVF, sans-serif';
+    ctx.fillStyle = 'rgba(248, 247, 243, 0.84)';
+    deckLines.forEach((ln, idx) => {
+      ctx.fillText(ln, leftX, 254 + idx * 33);
+    });
+
+    // 无框瑞士细线三列指标栏（y=1232..1378，严禁使用圆角深蓝框！）
+    const mTop = 1232, mBot = 1378, colW = (rightX - leftX) / 3;
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(leftX, mTop); ctx.lineTo(rightX, mTop); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.beginPath(); ctx.moveTo(leftX, mBot); ctx.lineTo(rightX, mBot); ctx.stroke();
+
+    act.metrics.forEach((m, idx) => {
+      const cx = leftX + idx * colW;
+      if (idx > 0) {
+        ctx.beginPath();
+        ctx.moveTo(cx, mTop + 14);
+        ctx.lineTo(cx, mBot - 14);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.stroke();
+      }
+      const px = idx === 0 ? cx : cx + 22;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+
+      const isAsciiNum = /^[0-9./+-]+$/.test(m.num);
+      ctx.font = isAsciiNum
+        ? '700 48px Bahn, NotoSansVF, sans-serif'
+        : '900 40px NotoSerifVF, NotoSansVF, sans-serif';
+      ctx.fillStyle = m.col;
+      ctx.fillText(m.num, px, mTop + 18);
+      if (m.unit) {
+        const nw = ctx.measureText(m.num).width;
+        ctx.font = '600 22px NotoSansVF, sans-serif';
+        ctx.fillStyle = 'rgba(248, 247, 243, 0.78)';
+        ctx.fillText(m.unit, px + nw + 6, mTop + 34);
+      }
+
+      ctx.font = '600 20px NotoSansVF, sans-serif';
+      ctx.fillStyle = COL.ink;
+      ctx.fillText(m.label, px, mTop + 76);
+
+      ctx.font = '400 16px NotoSansVF, sans-serif';
+      ctx.fillStyle = 'rgba(248, 247, 243, 0.60)';
+      ctx.fillText(m.sub, px, mTop + 106);
+    });
+
+    ctx.restore();
+  }
+
+  // 3. 电影底字幕（长句智能按句读切为不超过两行的短字幕，严格避头点防孤立标点）
+  const sentIdx = getActIndex(sec, s);
+  const curS = s[sentIdx];
+  const rawChunks = curS.text
+    .split(/(?<=[。！？；：])/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const chunks = [];
+  for (const rc of rawChunks) {
+    if (rc.length > 26 && rc.includes('，')) {
+      const parts = rc.split(/(?<=，)/).filter(Boolean);
+      let buf = '';
+      for (const p of parts) {
+        if ((buf + p).length > 26 && buf) {
+          chunks.push(buf.trim());
+          buf = p;
+        } else {
+          buf += p;
+        }
+      }
+      if (buf) chunks.push(buf.trim());
+    } else {
+      chunks.push(rc);
+    }
+  }
+  let subStr = curS.text;
+  if (chunks.length > 1) {
+    const totalChars = chunks.reduce((acc, c) => acc + c.length, 0);
+    const ratio = clamp01((sec - curS.a) / Math.max(0.2, curS.b - curS.a));
+    let acc = 0;
+    subStr = chunks[chunks.length - 1];
+    for (const c of chunks) {
+      acc += c.length / totalChars;
+      if (ratio <= acc + 0.01) {
+        subStr = c;
+        break;
+      }
+    }
+  }
+  const subAlpha = clamp01((sec - curS.a + 0.08) / 0.16);
+  ctx.save();
+  ctx.globalAlpha = subAlpha;
+  const subLines = wrapTextLines(subStr, 780, '700 31px NotoSansVF, sans-serif');
+  ctx.font = '700 31px NotoSansVF, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.98)';
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = '#FFFFFF';
+  const baseY = subLines.length > 1 ? 1426 : 1446;
+  subLines.forEach((ln, idx) => {
+    ctx.strokeStyle = 'rgba(5, 8, 15, 0.85)';
+    ctx.lineWidth = 4;
+    ctx.strokeText(ln, 493, baseY + idx * 42);
+    ctx.fillText(ln, 493, baseY + idx * 42);
+  });
+  ctx.restore();
+
+  // 4. 合规署名与口径说明（置于安全区底部之上 y=1526，避开抖音最底文案区）
+  ctx.save();
+  ctx.font = '400 15px Cascadia, NotoSansVF, sans-serif';
+  ctx.fillStyle = 'rgba(248, 247, 243, 0.48)';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('口径：原三县公开行政底图叠加（启动区现归新区统管）', leftX, 1532);
+  ctx.textAlign = 'right';
+  ctx.fillText('卫星影像：Copernicus Sentinel-2 · 2025（EOX 制作）', rightX, 1532);
+  ctx.restore();
+}
+
+function drawWatermarkLabel(lon, lat, projLL, title, sub, col, alpha) {
+  if (alpha <= 0.02) return;
+  const p = projLL(lon, lat);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.92)';
+  ctx.shadowBlur = 14;
+  ctx.font = '900 28px NotoSerifVF, serif';
+  ctx.fillStyle = col;
+  ctx.fillText(title, p.x, p.y - 12);
+  if (sub) {
+    ctx.font = '600 16px Cascadia, NotoSansVF, sans-serif';
+    ctx.fillStyle = 'rgba(248, 247, 243, 0.78)';
+    ctx.fillText(sub, p.x, p.y + 18);
+  }
+  ctx.restore();
+}
+
+function drawActAnnotations(sec, s, actAlphas, projLL) {
+  // Act 0: 全三县总览
+  if (actAlphas[0] > 0.02) {
+    const t0 = clamp01((sec - s[0].a) / Math.max(0.1, s[0].b - s[0].a));
+    const a = actAlphas[0];
+    drawWatermarkLabel(115.838, 39.076, projLL, '容城县', '313.5 km²', COL.rc, a * easeOut(t0 * 2.2));
+    drawWatermarkLabel(115.925, 38.920, projLL, '安新县', '727.1 km² · 含白洋淀', COL.ax, a * easeOut(t0 * 2.2));
+    drawWatermarkLabel(116.140, 39.025, projLL, '雄县', '516.0 km²', COL.xx, a * easeOut(t0 * 2.2));
+
+    // 启动区核心跨界脉冲靶标
+    const pCore = projLL(115.962, 39.016);
+    const pulse = 0.5 + 0.5 * Math.sin(sec * 5.5);
+    ctx.save();
+    ctx.globalAlpha = a * easeOut((t0 - 0.35) * 2.5);
+    ctx.beginPath();
+    ctx.arc(pCore.x, pCore.y, 34 + pulse * 10, 0, Math.PI * 2);
+    ctx.strokeStyle = COL.ax;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '700 19px NotoSansVF, sans-serif';
+    ctx.fillStyle = COL.ax;
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(pCore.x, pCore.y - 40);
+    ctx.lineTo(pCore.x, pCore.y - 68);
+    ctx.strokeStyle = COL.ax;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillText('核心启动区（跨原两县界）', pCore.x, pCore.y - 78);
+    ctx.restore();
+  }
+
+  // Act 1: 容城聚光灯
+  if (actAlphas[1] > 0.02) {
+    const t1 = clamp01((sec - s[1].a) / Math.max(0.1, s[1].b - s[1].a));
+    const a = actAlphas[1];
+    drawCallout(projLL, LM.rongdong, '安置建城片区', -105, -52, 'right', COL.rc, a * easeOut(t1 * 3.0));
+    drawCallout(projLL, LM.gwh, '新区管委会所在地', -115, 34, 'right', COL.rc, a * easeOut((t1 - 0.14) * 3.2));
+    drawCallout(projLL, LM.xuanwu, '启动区医疗核心', 28, -96, 'left', COL.rc, a * easeOut((t1 - 0.28) * 3.2));
+    drawCallout(projLL, LM.starnet, '首家迁驻央企 (2024.10)', -95, 98, 'right', '#FFFFFF', a * easeOut((t1 - 0.44) * 3.2), true);
+
+    // 4 所高校聚落锚点 + 统一标签
+    const uAlpha = a * easeOut((t1 - 0.62) * 3.2);
+    if (uAlpha > 0.02) {
+      drawSmallDot(projLL, LM.bjtu, COL.rc, uAlpha);
+      drawSmallDot(projLL, LM.cugb, COL.rc, uAlpha);
+      drawSmallDot(projLL, LM.ustb, COL.rc, uAlpha);
+      drawSmallDot(projLL, LM.bjfu, COL.rc, uAlpha);
+
+      const pMid = projLL(116.004, 39.027);
+      ctx.save();
+      ctx.globalAlpha = uAlpha;
+      ctx.beginPath();
+      ctx.ellipse(pMid.x, pMid.y, 64, 24, -0.08, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const ex = pMid.x + 28, ey = pMid.y + 84;
+      ctx.beginPath();
+      ctx.moveTo(pMid.x + 12, pMid.y + 22);
+      ctx.lineTo(ex, ey);
+      ctx.strokeStyle = COL.rc;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.shadowColor = 'rgba(0,0,0,0.96)';
+      ctx.shadowBlur = 12;
+      ctx.textBaseline = 'bottom';
+      ctx.font = '700 23px NotoSansVF, sans-serif';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('四所疏解高校集中区', ex + 8, ey - 2);
+      ctx.textBaseline = 'top';
+      ctx.font = '600 17px NotoSansVF, sans-serif';
+      ctx.fillStyle = COL.rc;
+      ctx.fillText('北交 · 地大 · 北科 · 北林', ex + 8, ey + 4);
+      ctx.restore();
+    }
+  }
+
+  // Act 2: 跨界高能反转 -> 安新大王镇三大央企总部
+  if (actAlphas[2] > 0.02) {
+    const t2 = clamp01((sec - s[2].a) / Math.max(0.1, s[2].b - s[2].a));
+    const a = actAlphas[2];
+
+    // 对比标注：界北的星网（压暗容城对比基准）
+    drawCallout(projLL, LM.starnet, '容城界内 · 边界北 438m', 96, -42, 'left', 'rgba(125, 211, 252, 0.85)', a * 0.82);
+
+    // 南侧大王镇暖金三总部（精确错开引线，零重叠）
+    drawCallout(projLL, LM.huaneng,   '原安新界内 · 2025.10 迁驻', -96, -86, 'right', COL.ax, a * easeOut((t2 - 0.34) * 3.5), true);
+    drawCallout(projLL, LM.sinochem,  '原安新界内 · 2025.10 迁驻', -58, 128, 'right', COL.ax, a * easeOut((t2 - 0.48) * 3.5), true);
+    drawCallout(projLL, LM.minmetals, '原安新界内 · 大王镇渥城路',  96,  64, 'left',  COL.ax, a * easeOut((t2 - 0.62) * 3.5), true);
+
+    // 暗房区测绘方位水字
+    ctx.save();
+    ctx.globalAlpha = a * 0.88;
+    ctx.font = '700 19px Cascadia, NotoSansVF, sans-serif';
+    ctx.shadowColor = 'rgba(0,0,0,0.95)';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+    ctx.textAlign = 'left';
+    ctx.fillText('RONGCHENG · 原容城（界北对比）', 88, 520);
+    ctx.fillStyle = COL.ax;
+    ctx.fillText('ANXIN DAWANG · 原安新大王镇聚光区', 88, 1140);
+    ctx.restore();
+  }
+
+  // Act 3: 安新纵深（国贸、航站楼、金融岛 + 白洋淀生态底盘）
+  if (actAlphas[3] > 0.02) {
+    const t3 = clamp01((sec - s[3].a) / Math.max(0.1, s[3].b - s[3].a));
+    const a = actAlphas[3];
+    drawCallout(projLL, LM.guomao,   '原安新界内 · 综合门户', -112, -74, 'right', COL.ax, a * easeOut(t3 * 3.2), true);
+    drawCallout(projLL, LM.terminal, '原安新界内 · 快线起点', -118,  42, 'right', COL.ax, a * easeOut((t3 - 0.16) * 3.2));
+    drawCallout(projLL, LM.jrd,      '原安新界内 · 金融核心',  105, -24, 'left',  COL.ax, a * easeOut((t3 - 0.30) * 3.2), true);
+    drawCallout(projLL, LM.dawang,   '启动区南翼属地乡镇',   -86,  42, 'right', 'rgba(248, 247, 243, 0.86)', a * easeOut((t3 - 0.45) * 3.2));
+    drawWatermarkLabel(115.955, 38.918, projLL, '白洋淀生态底盘', '安新 727.1 km² · 湿地严控开发', COL.ax, a * easeOut((t3 - 0.56) * 3.0));
+  }
+
+  // Act 4: 雄县东翼（雄安站、雄州站、雄东片区、雄安高新区）
+  if (actAlphas[4] > 0.02) {
+    const t4 = clamp01((sec - s[4].a) / Math.max(0.1, s[4].b - s[4].a));
+    const a = actAlphas[4];
+    drawCallout(projLL, LM.xiongan,   '京雄城际高铁门户',   74, -64, 'left',  COL.xx, a * easeOut(t4 * 3.2), true);
+    drawCallout(projLL, LM.xiongzhou, '京雄快线雄县节点',  -84,  54, 'right', COL.xx, a * easeOut((t4 - 0.22) * 3.2));
+    drawCallout(projLL, LM.xiongdong, '高铁东侧宜居新城',   62,  64, 'left',  COL.xx, a * easeOut((t4 - 0.42) * 3.2));
+    drawCallout(projLL, LM.hitech,    '高新科创产业园区', -105, -62, 'right', '#FFFFFF', a * easeOut((t4 - 0.60) * 3.2), true);
+  }
+
+  // Act 5: 破界统管全景终章
+  if (actAlphas[5] > 0.02) {
+    const t5 = clamp01((sec - s[5].a) / Math.max(0.1, s[5].b - s[5].a));
+    const a = actAlphas[5];
+    drawWatermarkLabel(115.838, 39.076, projLL, '容城北翼', '星网 · 高校 · 管委会', COL.rc, a * easeOut(t5 * 2.8));
+    drawWatermarkLabel(115.930, 38.918, projLL, '安新中南', '三央企 · 金融岛 · 白洋淀', COL.ax, a * easeOut((t5 - 0.14) * 2.8));
+    drawWatermarkLabel(116.145, 39.030, projLL, '雄县东翼', '雄安站 · 雄州 · 高新区', COL.xx, a * easeOut((t5 - 0.28) * 2.8));
+
+    const pCore = projLL(115.962, 39.016);
+    ctx.save();
+    ctx.globalAlpha = a * easeOut((t5 - 0.35) * 2.8);
+    ctx.beginPath();
+    ctx.roundRect(pCore.x - 102, pCore.y - 40, 204, 80, 6);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = '700 18px NotoSansVF, sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000';
+    ctx.shadowBlur = 10;
+    ctx.fillText('启动区现归新区统管', pCore.x, pCore.y + 62);
+    ctx.restore();
+  }
+}
+
+window.__initCinema = async (timelineData, satUrl, geoData) => {
+  await document.fonts.ready;
+  await Promise.all([
+    document.fonts.load('900 58px NotoSerifVF'),
+    document.fonts.load('900 28px NotoSerifVF'),
+    document.fonts.load('700 31px NotoSansVF'),
+    document.fonts.load('400 23px NotoSansVF'),
+    document.fonts.load('700 48px Bahn'),
+    document.fonts.load('600 17px Cascadia'),
+  ]);
+
+  tl = timelineData;
+  geo = geoData;
+  satImg = await loadImg(satUrl);
+  ctx = document.getElementById('c').getContext('2d');
+
+  // 预生成 35mm 胶片颗粒图案，确保 60fps 零性能开销
+  const gCan = document.createElement('canvas');
+  gCan.width = 256;
+  gCan.height = 256;
+  const gCtx = gCan.getContext('2d');
+  for (let i = 0; i < 1600; i++) {
+    const gx = (i * 7919) % 256;
+    const gy = (i * 104729) % 256;
+    gCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.045)';
+    gCtx.fillRect(gx, gy, 1.5, 1.5);
+  }
+  grainPat = ctx.createPattern(gCan, 'repeat');
+};
+
+window.renderAt = (sec) => {
+  const s = tl.sentences;
+  const st = getCameraAndOverlay(sec, s);
+
+  const camMx = mercX(st.lon), camMy = mercY(st.lat);
+  const tilePx = st.tilePx;
+  const camCx = 493, camCy = 780;
+  const projM = (mx, my) => ({ x: camCx + (mx - camMx) * tilePx, y: camCy + (my - camMy) * tilePx });
+  const projLL = (lo, la) => projM(mercX(lo), mercY(la));
+
+  ctx.fillStyle = COL.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 1. 全屏真实 Sentinel-2 卫星底图
+  const pTL = projM(SAT_X0, SAT_Y0);
+  ctx.save();
+  ctx.filter = 'contrast(1.10) saturate(1.06) brightness(0.95)';
+  ctx.drawImage(satImg, pTL.x, pTL.y, SAT_TW * tilePx, SAT_TH * tilePx);
+  ctx.restore();
+
+  // 2. NYT Forensic Spotlight Mask（三县联合聚光 + 单县独立光强无缝切换）
+  const rc = geo.counties.rongcheng;
+  const ax = geo.counties.anxin;
+  const xx = geo.counties.xiongxian;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  traceCounty(rc, projLL);
+  traceCounty(ax, projLL);
+  traceCounty(xx, projLL);
+  ctx.fillStyle = 'rgba(5, 9, 17, 0.78)';
+  ctx.fill('evenodd');
+  ctx.restore();
+
+  const darkenCounty = (county, w) => {
+    const dim = 1 - clamp01(w);
+    if (dim <= 0.01) return;
+    ctx.save();
+    ctx.beginPath();
+    traceCounty(county, projLL);
+    ctx.fillStyle = `rgba(5, 9, 17, ${(0.78 * dim).toFixed(3)})`;
+    ctx.fill();
+    ctx.restore();
+  };
+  darkenCounty(rc, st.spot[0]);
+  darkenCounty(ax, st.spot[1]);
+  darkenCounty(xx, st.spot[2]);
+
+  // 3. 官方三县矢量边界发光描边（先于上下暗角绘制，让边界自然融入暗房渐晕，不遮挡数据栏）
+  const drawCountyContour = (county, w, col) => {
+    const inactiveAlpha = (1 - w) * 0.42;
+    if (inactiveAlpha > 0.02) {
+      drawLineBorder(county, projLL, 'rgba(148, 163, 184, 0.85)', 1.5, 0, [6, 6], inactiveAlpha);
+    }
+    if (w > 0.02) {
+      drawLineBorder(county, projLL, col, 2.8, 16 * w, null, w);
+    }
+  };
+  drawCountyContour(rc, st.spot[0], COL.rc);
+  drawCountyContour(xx, st.spot[2], COL.xx);
+  drawCountyContour(ax, st.spot[1], COL.ax);
+
+  // 4. 上下电影空气感渐变暗角（替代一切硬框，保护头部标题、底部三列指标栏与字幕纯粹对比度）
+  const gTop = ctx.createLinearGradient(0, 0, 0, 500);
+  gTop.addColorStop(0.0, 'rgba(5, 8, 15, 0.97)');
+  gTop.addColorStop(0.58, 'rgba(5, 8, 15, 0.80)');
+  gTop.addColorStop(1.0, 'rgba(5, 8, 15, 0.0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, W, 500);
+
+  const gBot = ctx.createLinearGradient(0, 1100, 0, H);
+  gBot.addColorStop(0.0, 'rgba(5, 8, 15, 0.0)');
+  gBot.addColorStop(0.14, 'rgba(5, 8, 15, 0.90)');
+  gBot.addColorStop(0.24, 'rgba(5, 8, 15, 0.985)');
+  gBot.addColorStop(1.0, 'rgba(5, 8, 15, 1.0)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, 1100, W, H - 1100);
+
+  // 右侧微暗渐晕，保护点赞/评论互动区对比度
+  const gRight = ctx.createLinearGradient(880, 0, W, 0);
+  gRight.addColorStop(0, 'rgba(5, 8, 15, 0.0)');
+  gRight.addColorStop(1, 'rgba(5, 8, 15, 0.62)');
+  ctx.fillStyle = gRight;
+  ctx.fillRect(880, 0, 200, H);
+
+  // 5. 地标点位与去框瑞士引线标注
+  drawActAnnotations(sec, s, st.actAlphas, projLL);
+
+  // 6. NYT 杂志排印 + 无框数据栏 + 电影字幕 + 署名
+  drawEditorialLayer(sec, s, st.actAlphas, st.lon, st.lat);
+
+  // 7. 35mm 电影暗房细颗粒
+  if (grainPat) {
+    ctx.save();
+    ctx.translate(((sec * 180) % 256) - 128, ((sec * 97) % 256) - 128);
+    ctx.fillStyle = grainPat;
+    ctx.fillRect(-128, -128, W + 256, H + 256);
+    ctx.restore();
+  }
+
+  return document.getElementById('c').toDataURL('image/jpeg', 0.92);
+};
+</script>
+</body>
+</html>

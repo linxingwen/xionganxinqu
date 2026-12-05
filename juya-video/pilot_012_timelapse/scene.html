@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<style>
+@font-face {
+  font-family: 'NotoSerifVF';
+  src: url('file:///C:/Windows/Fonts/NotoSerifSC-VF.ttf') format('truetype');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'NotoSansVF';
+  src: url('file:///C:/Windows/Fonts/NotoSansSC-VF.ttf') format('truetype');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'Bahn';
+  src: url('file:///C:/Windows/Fonts/bahnschrift.ttf') format('truetype');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'Cascadia';
+  src: url('file:///C:/Windows/Fonts/CascadiaMono.ttf') format('truetype');
+  font-weight: 200 800;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  background: #05080F;
+}
+canvas { display: block; width: 1080px; height: 1920px; }
+.font-prewarm {
+  position: absolute;
+  left: -9999px;
+  top: -9999px;
+  opacity: 0;
+  pointer-events: none;
+}
+</style>
+</head>
+<body>
+<div class="font-prewarm">
+  <span style="font-family:'NotoSerifVF';font-weight:900;">从太空倒带九年消失的村子长出来的城</span>
+  <span style="font-family:'NotoSansVF';font-weight:700;">原南文营白塔南张堡小王营大王村</span>
+  <span style="font-family:'NotoSansVF';font-weight:400;">历史卫星影像华能中化矿产星网</span>
+  <span style="font-family:'Bahn';font-weight:700;">2017201920202022202320252026</span>
+  <span style="font-family:'Cascadia';font-weight:600;">TIME-LAPSE ARCHAEOLOGY · WGS-84</span>
+</div>
+<canvas id="c" width="1080" height="1920"></canvas>
+<script>
+const W = 1080, H = 1920;
+
+const WIDE_SPEC = { z: 14, x0: 13465, y0: 6256, tw: 10, th: 10 };
+const ZOOM_SPEC = { z: 15, x0: 26934, y0: 12516, tw: 7, th: 8 };
+
+const YEARS = [
+  { key: 'wide_2017', lbl: '2017.03', desc: '官宣前三天 · 麦田、土路与红瓦村落原貌' },
+  { key: 'wide_2019', lbl: '2019.05', desc: '静默筑基期 · 先治理白洋淀、先种千年秀林' },
+  { key: 'wide_2020', lbl: '2020.07', desc: '容东破土期 · 农田翻白，十字工程网格率先刻下' },
+  { key: 'wide_2022', lbl: '2022.07', desc: '双区拉框架 · 容东百楼封顶，启动区基坑与路网铺开' },
+  { key: 'wide_2023', lbl: '2023.08', desc: '城市塑形期 · 绿脉公园水系贯通，主干建筑封顶' },
+  { key: 'wide_2025', lbl: '2025.06', desc: '功能成势期 · 星网入驻办公，体育中心与总部群立起' },
+  { key: 'wide_2026', lbl: '2026.03', desc: '实景落地期 · 三大央企与金融岛、四高校全面成形' },
+];
+
+// 100% 高德 geo_lookup.mjs 实测核验 WGS-84 坐标
+const LM = {
+  // 2017 老村原址
+  nanwenying: { name: '原南文营村',   lon: 115.946371, lat: 39.063170 },
+  nanzhangbu: { name: '原南张堡村',   lon: 115.941167, lat: 39.071716 },
+  baita:      { name: '原白塔村',     lon: 115.889503, lat: 39.048930 },
+  xiaowangying:{ name: '原小王营村',  lon: 115.924774, lat: 39.007814 },
+  dawang:     { name: '原大王村',     lon: 115.933746, lat: 38.990285 },
+  // 新城核心地标
+  xiulin:     { name: '千年秀林区',   lon: 116.034744, lat: 38.997825 },
+  rongdong:   { name: '容东片区',     lon: 115.910742, lat: 39.063086 },
+  gwh:        { name: '雄安新区管委会', lon: 115.907533, lat: 39.047809 },
+  starnet:    { name: '中国星网总部', lon: 115.944037, lat: 39.028415 },
+  sport:      { name: '雄安体育中心', lon: 115.962207, lat: 39.039778 },
+  xuanwu:     { name: '雄安宣武医院', lon: 115.969758, lat: 39.028210 },
+  bjtu:       { name: '北京交通大学', lon: 115.985607, lat: 39.025338 },
+  cugb:       { name: '中国地质大学', lon: 115.999860, lat: 39.022461 },
+  ustb:       { name: '北京科技大学', lon: 116.012056, lat: 39.030013 },
+  bjfu:       { name: '北京林业大学', lon: 116.021871, lat: 39.030073 },
+  huaneng:    { name: '中国华能总部', lon: 115.936472, lat: 39.010221 },
+  guomao:     { name: '雄安国贸中心', lon: 115.939296, lat: 39.010349 },
+  sinochem:   { name: '中国中化大厦', lon: 115.941024, lat: 39.009935 },
+  minmetals:  { name: '中国矿产总部', lon: 115.943467, lat: 39.010931 },
+  jrd:        { name: '金融岛',       lon: 115.956277, lat: 39.004829 },
+};
+
+const COL = {
+  bg:   '#05080F',
+  ink:  '#F8F7F3',
+  gold: '#E8C67D',
+  cyan: '#7DD3FC',
+  teal: '#5EEAD4',
+  amber:'#F59E0B',
+};
+
+// 阶段编排（Stage 0 = 冷开场; Stage 1..7 = shifted sentences[0..6]）
+const STAGES = [
+  {
+    title: ['从太空倒带九年：', '消失的村子，'],
+    accent: '长出来的城',
+    accentCol: COL.gold,
+    deck: '同一坐标、相隔 3,284 天的真实高清卫星档案，回看华北平原上长出一座新城的全过程。',
+    cam0: [115.944, 39.036, 215],
+    cam1: [115.938, 39.034, 245],
+  },
+  {
+    title: ['2017 年春 · 官宣前三天：', '平原上的麦田与'],
+    accent: '红瓦村庄',
+    accentCol: COL.cyan,
+    deck: '2017 年 3 月 29 日的历史影像里，启动区与容东还是连片农田、乡道与安静的村落。',
+    cam0: [115.936, 39.034, 185],
+    cam1: [115.932, 39.032, 198],
+  },
+  {
+    title: ['动土之前，先静默两年：', '先清白洋淀，先种'],
+    accent: '千年秀林',
+    accentCol: COL.teal,
+    deck: '2017 到 2019 年，卫星上几乎看不到高楼——白洋淀生态治理与生态林带悄然铺开。',
+    cam0: [115.955, 39.015, 215],
+    cam1: [115.995, 39.005, 195],
+  },
+  {
+    title: ['2020 容东农田一夜翻白：', '两年时间，'],
+    accent: '百楼成片',
+    accentCol: COL.gold,
+    deck: '原南文营、白塔、南张堡等村退场，2020 刻出白色施工网格，2022 安置楼群拔地成城。',
+    cam0: [115.924, 39.055, 285],
+    cam1: [115.926, 39.055, 305],
+  },
+  {
+    title: ['十字干道刻进启动区：', '绿网基坑长出'],
+    accent: '城市骨架',
+    accentCol: COL.teal,
+    deck: '2022 至 2025 年，启动区主干路网、中央绿谷与蓝绿水系从成片防尘绿网中一茬茬成型。',
+    cam0: [115.958, 39.022, 305],
+    cam1: [115.952, 39.018, 335],
+  },
+  {
+    title: ['一刀切开九年实景：', '麦田原址长出'],
+    accent: '央企总部',
+    accentCol: COL.gold,
+    deck: 'z=15 亚米级影像激光对剖：左 2017 原小王营村一带麦地，右 2026 华能、中化、矿产、国贸与金融岛。',
+    cam0: [115.940, 39.009, 375],
+    cam1: [115.940, 39.009, 392],
+  },
+  {
+    title: ['北翼疏解轮廓全貌落成：', '星网、医院、体育场与'],
+    accent: '四高校',
+    accentCol: COL.cyan,
+    deck: '中国星网正式运行、雄安宣武医院投用、雄安体育中心落成、四所北京疏解高校一片片封顶。',
+    cam0: [115.978, 39.029, 200],
+    cam1: [115.982, 39.031, 195],
+  },
+  {
+    title: ['城只用了几年就立起来，', '土地记得每个'],
+    accent: '老村名字',
+    accentCol: COL.gold,
+    deck: '在 2026 年的现代路网与灯火之上，轻轻叠回 2017 年的老村实测坐标——九年过去，你家那块地变成了什么？',
+    cam0: [115.934, 39.028, 160],
+    cam1: [115.932, 39.026, 152],
+  },
+];
+
+let ctx, tl, imgs = {}, geo, grainPat;
+
+const mercX = (lon, z) => ((lon + 180) / 360) * Math.pow(2, z);
+const mercY = (lat, z) => ((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * Math.pow(2, z);
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeInOut = (t) => { t = clamp01(t); return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; };
+const easeOut = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+
+function loadImg(url) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = url;
+  });
+}
+
+function getStageBoundaries(sents) {
+  const bounds = [{ a: 0, b: sents[0].a }];
+  for (const s of sents) bounds.push({ a: s.a, b: s.b });
+  return bounds;
+}
+
+// 严格单调降序边界判定
+function getStageIndex(sec, bounds) {
+  for (let i = bounds.length - 1; i >= 0; i--) {
+    if (sec >= bounds[i].a - 0.12) return i;
+  }
+  return 0;
+}
+
+function getCameraAndAlphas(sec, bounds) {
+  const idx = getStageIndex(sec, bounds);
+  const cur = bounds[idx];
+  const dur = Math.max(0.1, cur.b - cur.a);
+  const localP = clamp01((sec - cur.a) / dur);
+
+  let lon = lerp(STAGES[idx].cam0[0], STAGES[idx].cam1[0], easeInOut(localP));
+  let lat = lerp(STAGES[idx].cam0[1], STAGES[idx].cam1[1], easeInOut(localP));
+  let tile14Px = lerp(STAGES[idx].cam0[2], STAGES[idx].cam1[2], easeInOut(localP));
+  const stageAlphas = STAGES.map((_, i) => (i === idx ? 1 : 0));
+
+  for (let i = 1; i < bounds.length; i++) {
+    const tSw = bounds[i].a;
+    const tw0 = tSw - 0.30, tw1 = tSw + 0.36;
+    if (sec >= tw0 && sec <= tw1) {
+      const k = easeInOut((sec - tw0) / (tw1 - tw0));
+      lon = lerp(STAGES[i - 1].cam1[0], STAGES[i].cam0[0], k);
+      lat = lerp(STAGES[i - 1].cam1[1], STAGES[i].cam0[1], k);
+      tile14Px = lerp(STAGES[i - 1].cam1[2], STAGES[i].cam0[2], k);
+      for (let j = 0; j < STAGES.length; j++) stageAlphas[j] = 0;
+      if (sec < tSw) {
+        stageAlphas[i - 1] = clamp01((tSw - sec) / 0.25);
+      } else {
+        stageAlphas[i] = clamp01((sec - tSw) / 0.28);
+      }
+      break;
+    }
+  }
+  return { idx, localP, lon, lat, tile14Px, stageAlphas };
+}
+
+function drawMosaic(img, spec, camLon, camLat, tile14Px, camCx, camCy, filterStr, alpha = 1) {
+  if (!img || alpha <= 0.01) return;
+  const z = spec.z;
+  const pxPerTile = z === 14 ? tile14Px : tile14Px * 0.5;
+  const camMx = mercX(camLon, z);
+  const camMy = mercY(camLat, z);
+  const x = camCx + (spec.x0 - camMx) * pxPerTile;
+  const y = camCy + (spec.y0 - camMy) * pxPerTile;
+  const w = spec.tw * pxPerTile;
+  const h = spec.th * pxPerTile;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (filterStr) ctx.filter = filterStr;
+  ctx.drawImage(img, x, y, w, h);
+  ctx.restore();
+}
+
+function drawYearBlend(yFloat, camLon, camLat, tile14Px, camCx, camCy, filterStr) {
+  const c = Math.max(0, Math.min(YEARS.length - 1, yFloat));
+  const i0 = Math.floor(c);
+  const i1 = Math.min(YEARS.length - 1, i0 + 1);
+  const frac = c - i0;
+  drawMosaic(imgs[YEARS[i0].key], WIDE_SPEC, camLon, camLat, tile14Px, camCx, camCy, filterStr, 1);
+  if (i1 !== i0 && frac > 0.01) {
+    drawMosaic(imgs[YEARS[i1].key], WIDE_SPEC, camLon, camLat, tile14Px, camCx, camCy, filterStr, frac);
+  }
+}
+
+function getYearProgressForTime(sec, bounds) {
+  // Returns continuous float index into YEARS [0..6]
+  if (sec < bounds[0].b) {
+    // 0.0..2.24s brisk step 0->6, 2.24..3.20s rewind 6->0
+    if (sec < 2.24) return (sec / 2.24) * 6.0;
+    const rw = easeInOut((sec - 2.24) / (bounds[0].b - 2.24));
+    return lerp(6.0, 0.0, rw);
+  }
+  const idx = getStageIndex(sec, bounds);
+  const cur = bounds[idx];
+  const p = clamp01((sec - cur.a) / Math.max(0.1, cur.b - cur.a));
+  if (idx === 1) return 0.0; // 2017.03
+  if (idx === 2) return lerp(0.0, 1.0, easeInOut(p)); // 2017 -> 2019
+  if (idx === 3) return lerp(1.0, 3.0, easeInOut(p)); // 2019 -> 2020 -> 2022
+  if (idx === 4) return lerp(3.0, 5.0, easeInOut(p)); // 2022 -> 2023 -> 2025
+  if (idx === 5) return lerp(5.0, 6.0, clamp01(p * 2.0)); // 2026
+  return 6.0;
+}
+
+function fmtDMS(deg, posHem, negHem) {
+  const hem = deg >= 0 ? posHem : negHem;
+  const v = Math.abs(deg);
+  const d = Math.floor(v);
+  const m = Math.floor((v - d) * 60);
+  const s = Math.floor(((v - d) * 60 - m) * 60);
+  return `${d}°${String(m).padStart(2, '0')}'${String(s).padStart(2, '0')}"${hem}`;
+}
+
+function traceCounty(c, projLL) {
+  for (const poly of c.polygons) {
+    for (const ring of poly) {
+      for (let i = 0; i < ring.length; i++) {
+        const p = projLL(ring[i][0], ring[i][1]);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+    }
+  }
+}
+
+function drawCallout(projLL, lm, sub, ox, oy, align, col, alpha, emphasis = false, dashed = false) {
+  if (alpha <= 0.02) return;
+  const p = projLL(lm.lon, lm.lat);
+  const ex = p.x + ox, ey = p.y + oy;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, emphasis ? 16 : 11, 0, Math.PI * 2);
+  ctx.fillStyle = col === COL.gold
+    ? 'rgba(232, 198, 125, 0.24)'
+    : col === COL.teal
+      ? 'rgba(94, 234, 212, 0.24)'
+      : 'rgba(125, 211, 252, 0.22)';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, emphasis ? 6.2 : 4.8, 0, Math.PI * 2);
+  ctx.fillStyle = col;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#05080F';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(p.x, p.y);
+  ctx.lineTo(p.x + ox * 0.34, ey);
+  ctx.lineTo(ex, ey);
+  if (dashed) ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = emphasis ? 1.8 : 1.4;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const tx = align === 'right' ? ex - 8 : align === 'left' ? ex + 8 : ex;
+  ctx.textAlign = align;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.96)';
+  ctx.shadowBlur = 12;
+
+  ctx.textBaseline = 'bottom';
+  ctx.font = `700 ${emphasis ? 24 : 22}px NotoSansVF, sans-serif`;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(lm.name, tx, ey - 2);
+
+  if (sub) {
+    ctx.textBaseline = 'top';
+    ctx.font = '600 16px Cascadia, NotoSansVF, sans-serif';
+    ctx.fillStyle = col;
+    ctx.fillText(sub, tx, ey + 4);
+  }
+  ctx.restore();
+}
+
+function drawGhostVillage(projLL, lm, alpha, pulsePhase) {
+  if (alpha <= 0.02) return;
+  const p = projLL(lm.lon, lm.lat);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // 极克制的记忆同心环
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 18 + 6 * Math.sin(pulsePhase), 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(232, 198, 125, 0.48)';
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([4, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+  ctx.fillStyle = COL.gold;
+  ctx.fill();
+
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.98)';
+  ctx.shadowBlur = 14;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.font = '900 22px NotoSerifVF, serif';
+  ctx.fillStyle = '#F8F7F3';
+  ctx.fillText(lm.name, p.x, p.y - 12);
+  ctx.textBaseline = 'top';
+  ctx.font = '600 14px Cascadia, sans-serif';
+  ctx.fillStyle = COL.gold;
+  ctx.fillText('2017.03 · 原村落记忆坐标', p.x, p.y + 10);
+  ctx.restore();
+}
+
+function drawSmallDot(projLL, lm, col, alpha) {
+  if (alpha <= 0.02) return;
+  const p = projLL(lm.lon, lm.lat);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(125, 211, 252, 0.25)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+  ctx.fillStyle = col; ctx.fill();
+  ctx.lineWidth = 1.6; ctx.strokeStyle = '#05080F'; ctx.stroke();
+  ctx.restore();
+}
+
+const NO_START_PUNCT = /^[，。、！？；：”’）\])】》]/;
+function wrapTextLines(text, maxW, font) {
+  ctx.font = font;
+  const lines = [];
+  let cur = '';
+  for (const ch of text) {
+    const nxt = cur + ch;
+    if (ctx.measureText(nxt).width > maxW && cur.length > 0 && !NO_START_PUNCT.test(ch)) {
+      lines.push(cur);
+      cur = ch;
+    } else {
+      cur = nxt;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function drawTimelineScrubber(yFloat, stageIdx, stageAlphas, wipeMode) {
+  const leftX = 68, rightX = 918;
+  const lineY = 1286;
+  const w = rightX - leftX;
+
+  ctx.save();
+  // 上方极细分隔线
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.20)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(leftX, 1236); ctx.lineTo(rightX, 1236); ctx.stroke();
+
+  // 年份进度轨道
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(leftX, lineY); ctx.lineTo(rightX, lineY); ctx.stroke();
+
+  const prog = clamp01(yFloat / (YEARS.length - 1));
+  const curX = leftX + prog * w;
+
+  if (!wipeMode) {
+    ctx.strokeStyle = COL.gold;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = COL.gold;
+    ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.moveTo(leftX, lineY); ctx.lineTo(curX, lineY); ctx.stroke();
+    ctx.shadowBlur = 0;
+  } else {
+    // 激光对剖模式：两端同亮，标示 2017 ↔ 2026
+    ctx.strokeStyle = COL.gold;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(leftX, lineY); ctx.lineTo(rightX, lineY); ctx.stroke();
+  }
+
+  // 7 个时间刻度点与年份
+  YEARS.forEach((yr, idx) => {
+    const x = leftX + (idx / (YEARS.length - 1)) * w;
+    const active = wipeMode ? (idx === 0 || idx === YEARS.length - 1) : Math.abs(yFloat - idx) < 0.45;
+    const passed = wipeMode ? active : idx <= yFloat + 0.05;
+    ctx.beginPath();
+    ctx.arc(x, lineY, active ? 6.5 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = active ? COL.gold : (passed ? 'rgba(232,198,125,0.75)' : 'rgba(255,255,255,0.32)');
+    ctx.fill();
+
+    ctx.font = `${active ? '700' : '500'} 16px Bahn, Cascadia, sans-serif`;
+    ctx.fillStyle = active ? COL.gold : 'rgba(248, 247, 243, 0.56)';
+    ctx.textAlign = idx === 0 ? 'left' : (idx === YEARS.length - 1 ? 'right' : 'center');
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(yr.lbl, x, lineY - 12);
+  });
+
+  // 刻度下方当前年代实景工程摘要
+  const yrNear = wipeMode
+    ? { lbl: '2017.03 vs 2026.03', desc: '同一像素对剖 · 原小王营村麦田 ↔ 华能 / 国贸 / 中化 / 矿产 / 金融岛' }
+    : YEARS[Math.round(clamp01(yFloat / (YEARS.length - 1)) * (YEARS.length - 1))];
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.font = '700 20px NotoSansVF, sans-serif';
+  ctx.fillStyle = COL.ink;
+  ctx.fillText(`${yrNear.lbl}  ·  ${yrNear.desc}`, leftX, lineY + 18);
+
+  // 下方极细封底线
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(leftX, 1368); ctx.lineTo(rightX, 1368); ctx.stroke();
+  ctx.restore();
+}
+
+function drawEditorialAndSubs(sec, bounds, st, yFloat) {
+  const leftX = 68, rightX = 918;
+  const wipeMode = st.idx === 5;
+  const yrDisp = wipeMode
+    ? '2017 ↔ 2026'
+    : YEARS[Math.round(clamp01(yFloat / (YEARS.length - 1)) * (YEARS.length - 1))].lbl;
+
+  // 1. 顶部杂志眉栏
+  ctx.save();
+  ctx.font = '600 17px Cascadia, sans-serif';
+  ctx.fillStyle = COL.gold;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('TIME-LAPSE ARCHAEOLOGY · 2017—2026', leftX, 72);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = COL.ink;
+  ctx.font = '700 22px Bahn, Cascadia, sans-serif';
+  ctx.fillText(yrDisp, rightX, 72);
+  const yw = ctx.measureText(yrDisp).width;
+  ctx.font = '500 15px Cascadia, sans-serif';
+  ctx.fillStyle = 'rgba(248, 247, 243, 0.62)';
+  ctx.fillText(`${fmtDMS(st.lat, 'N', 'S')} · ${fmtDMS(st.lon, 'E', 'W')}   |`, rightX - yw - 14, 73);
+
+  ctx.beginPath();
+  ctx.moveTo(leftX, 94);
+  ctx.lineTo(rightX, 94);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. 分幕大标题 + 导语
+  for (let i = 0; i < STAGES.length; i++) {
+    const a = st.stageAlphas[i];
+    if (a <= 0.02) continue;
+    const sObj = STAGES[i];
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+    ctx.shadowBlur = 24;
+
+    ctx.font = '900 56px NotoSerifVF, serif';
+    ctx.fillStyle = COL.ink;
+    ctx.fillText(sObj.title[0], leftX, 112);
+
+    ctx.fillText(sObj.title[1], leftX, 178);
+    const wPre = ctx.measureText(sObj.title[1]).width;
+    ctx.fillStyle = sObj.accentCol;
+    ctx.fillText(sObj.accent, leftX + wPre, 178);
+
+    ctx.shadowBlur = 14;
+    const deckLines = wrapTextLines(sObj.deck, 835, '400 22px NotoSansVF, sans-serif');
+    ctx.font = '400 22px NotoSansVF, sans-serif';
+    ctx.fillStyle = 'rgba(248, 247, 243, 0.84)';
+    deckLines.forEach((ln, idx) => {
+      ctx.fillText(ln, leftX, 252 + idx * 32);
+    });
+    ctx.restore();
+  }
+
+  // 3. 底部时间进度尺
+  drawTimelineScrubber(yFloat, st.idx, st.stageAlphas, wipeMode);
+
+  // 4. 电影字幕（Stage 0 冷开场无旁白；Stage 1..7 播放口播字幕，避头点安全切行）
+  if (st.idx >= 1) {
+    const sent = tl.sentences[st.idx - 1];
+    const rawChunks = sent.text
+      .split(/(?<=[。！？；：])/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const chunks = [];
+    for (const rc of rawChunks) {
+      if (rc.length > 26 && rc.includes('，')) {
+        const parts = rc.split(/(?<=，)/).filter(Boolean);
+        let buf = '';
+        for (const p of parts) {
+          if ((buf + p).length > 26 && buf) {
+            chunks.push(buf.trim());
+            buf = p;
+          } else {
+            buf += p;
+          }
+        }
+        if (buf) chunks.push(buf.trim());
+      } else {
+        chunks.push(rc);
+      }
+    }
+    let subStr = sent.text;
+    if (chunks.length > 1) {
+      const totalChars = chunks.reduce((acc, c) => acc + c.length, 0);
+      const ratio = clamp01((sec - sent.a) / Math.max(0.2, sent.b - sent.a));
+      let acc = 0;
+      subStr = chunks[chunks.length - 1];
+      for (const c of chunks) {
+        acc += c.length / totalChars;
+        if (ratio <= acc + 0.01) {
+          subStr = c;
+          break;
+        }
+      }
+    }
+    const subAlpha = clamp01((sec - sent.a + 0.08) / 0.18) * clamp01((tl.duration - 0.12 - sec) / 0.35 + 1);
+    ctx.save();
+    ctx.globalAlpha = clamp01(subAlpha);
+    const subLines = wrapTextLines(subStr, 790, '700 31px NotoSansVF, sans-serif');
+    ctx.font = '700 31px NotoSansVF, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.98)';
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = '#FFFFFF';
+    const baseY = subLines.length > 1 ? 1424 : 1446;
+    subLines.forEach((ln, idx) => {
+      ctx.strokeStyle = 'rgba(5, 8, 15, 0.88)';
+      ctx.lineWidth = 4;
+      ctx.strokeText(ln, 493, baseY + idx * 42);
+      ctx.fillText(ln, 493, baseY + idx * 42);
+    });
+    ctx.restore();
+  }
+
+  // 5. 底部合规署名
+  ctx.save();
+  ctx.font = '400 15px Cascadia, NotoSansVF, sans-serif';
+  ctx.fillStyle = 'rgba(248, 247, 243, 0.50)';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('淀边儿生活 · 太空时间考古', leftX, 1532);
+  ctx.textAlign = 'right';
+  ctx.fillText('历史卫星影像：Esri World Imagery Wayback（Maxar · 2017–2026）', rightX, 1532);
+  ctx.restore();
+}
+
+window.__initCinema = async (timelineData, imgMap, geoData) => {
+  await document.fonts.ready;
+  await Promise.all([
+    document.fonts.load('900 56px NotoSerifVF'),
+    document.fonts.load('900 22px NotoSerifVF'),
+    document.fonts.load('700 31px NotoSansVF'),
+    document.fonts.load('400 22px NotoSansVF'),
+    document.fonts.load('700 22px Bahn'),
+    document.fonts.load('600 17px Cascadia'),
+  ]);
+
+  tl = timelineData;
+  geo = geoData;
+  ctx = document.getElementById('c').getContext('2d');
+
+  for (const [k, url] of Object.entries(imgMap)) {
+    imgs[k] = await loadImg(url);
+  }
+
+  const gCan = document.createElement('canvas');
+  gCan.width = 256;
+  gCan.height = 256;
+  const gCtx = gCan.getContext('2d');
+  for (let i = 0; i < 1600; i++) {
+    const gx = (i * 7919) % 256;
+    const gy = (i * 104729) % 256;
+    gCtx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.045)';
+    gCtx.fillRect(gx, gy, 1.5, 1.5);
+  }
+  grainPat = ctx.createPattern(gCan, 'repeat');
+};
+
+window.renderAt = (sec) => {
+  const s = tl.sentences;
+  const bounds = getStageBoundaries(s);
+  const st = getCameraAndAlphas(sec, bounds);
+  const yFloat = getYearProgressForTime(sec, bounds);
+
+  const camCx = 493, camCy = 780;
+  const projLL = (lo, la) => {
+    const camMx = mercX(st.lon, 14);
+    const camMy = mercY(st.lat, 14);
+    return {
+      x: camCx + (mercX(lo, 14) - camMx) * st.tile14Px,
+      y: camCy + (mercY(la, 14) - camMy) * st.tile14Px,
+    };
+  };
+
+  ctx.fillStyle = COL.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Stage 5 (Act 5): z=15 亚米级超清激光一刀切开九年！（或过渡期间叠加）
+  const wipeAlpha = st.stageAlphas[5];
+  if (wipeAlpha > 0.96) {
+    // 计算激光切割线 x 坐标：从右侧 x=900 向左滑切至 x=335 并停留
+    const tW = clamp01((sec - bounds[5].a) / Math.max(0.1, bounds[5].b - bounds[5].a));
+    let wipeX;
+    if (tW < 0.14) {
+      wipeX = 880;
+    } else if (tW < 0.62) {
+      wipeX = lerp(880, 336, easeInOut((tW - 0.14) / 0.48));
+    } else {
+      wipeX = 336 + 10 * Math.sin((tW - 0.62) * Math.PI * 1.4);
+    }
+
+    // 左半侧：2017-03 老村麦田（怀旧胶片暖调）
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, wipeX, H); ctx.clip();
+    drawMosaic(imgs.zoom_2017, ZOOM_SPEC, st.lon, st.lat, st.tile14Px, camCx, camCy, 'sepia(0.18) contrast(1.06) saturate(0.88) brightness(0.94)', 1);
+    ctx.restore();
+
+    // 右半侧：2026-03 现代总部集群（高锐利实景）
+    ctx.save();
+    ctx.beginPath(); ctx.rect(wipeX, 0, W - wipeX, H); ctx.clip();
+    drawMosaic(imgs.zoom_2026, ZOOM_SPEC, st.lon, st.lat, st.tile14Px, camCx, camCy, 'contrast(1.14) saturate(1.12) brightness(0.98)', 1);
+    ctx.restore();
+
+    // 激光切屏左右角标（在安全区内，随 wipeX 自适应）
+    ctx.save();
+    ctx.font = '700 17px Cascadia, NotoSansVF, sans-serif';
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 10;
+    if (wipeX > 260) {
+      ctx.fillStyle = COL.cyan;
+      ctx.textAlign = 'left';
+      ctx.fillText('2017.03 · 原大王镇麦田', 76, 488);
+    }
+    if (wipeX < 680) {
+      ctx.fillStyle = COL.gold;
+      ctx.textAlign = 'right';
+      ctx.fillText('2026.03 · 央企总部与金融岛', 908, 488);
+    }
+    // 暖金激光切割线
+    const gBeam = ctx.createLinearGradient(wipeX - 28, 0, wipeX + 28, 0);
+    gBeam.addColorStop(0, 'rgba(232, 198, 125, 0)');
+    gBeam.addColorStop(0.5, 'rgba(232, 198, 125, 0.34)');
+    gBeam.addColorStop(1, 'rgba(232, 198, 125, 0)');
+    ctx.fillStyle = gBeam;
+    ctx.fillRect(wipeX - 28, 340, 56, 880);
+
+    ctx.beginPath(); ctx.moveTo(wipeX, 340); ctx.lineTo(wipeX, 1220);
+    ctx.strokeStyle = '#FFF5D6'; ctx.lineWidth = 2.6;
+    ctx.shadowColor = COL.gold; ctx.shadowBlur = 18; ctx.stroke();
+    ctx.restore();
+
+    // 激光扫过地标时即时激活！
+    const pXw = projLL(LM.xiaowangying.lon, LM.xiaowangying.lat);
+    if (pXw.x < wipeX) {
+      drawCallout(projLL, LM.xiaowangying, '2017 原安新大王镇', -18, 92, 'right', COL.cyan, 0.96, true, true);
+    }
+    const reveal2026 = (lm, sub, ox, oy, align, emp = false) => {
+      const p = projLL(lm.lon, lm.lat);
+      if (p.x >= wipeX + 6) {
+        const pop = easeOut(clamp01((p.x - wipeX) / 48));
+        drawCallout(projLL, lm, sub, ox, oy, align, COL.gold, pop, emp);
+      }
+    };
+    reveal2026(LM.huaneng,   '2025.10 正式迁驻', -75, -110, 'right', true);
+    reveal2026(LM.guomao,    '启动区综合门户',    -8, -172, 'left');
+    reveal2026(LM.sinochem,  '2025.10 正式迁驻', -36,  120, 'right', true);
+    reveal2026(LM.minmetals, '总部冲刺入驻',      78,   56, 'left');
+    reveal2026(LM.jrd,       'CBD 金融核心',     -24,  104, 'left', true);
+
+  } else {
+    // 通用高画质年代混合影像（Stage 0..4, 6, 7）
+    let filterStr = 'contrast(1.10) saturate(1.06) brightness(0.95)';
+    if (st.idx === 1) filterStr = 'sepia(0.14) contrast(1.07) saturate(0.95) brightness(0.95)';
+    if (st.idx === 7) filterStr = 'contrast(1.15) saturate(0.86) brightness(0.76)';
+
+    if (st.idx === 6 && imgs.zoom_2026) {
+      // 北翼用 z=14 广域打底 + z=15 超清叠加核心区
+      drawYearBlend(6, st.lon, st.lat, st.tile14Px, camCx, camCy, filterStr);
+      drawMosaic(imgs.zoom_2026, ZOOM_SPEC, st.lon, st.lat, st.tile14Px, camCx, camCy, 'contrast(1.12) saturate(1.10) brightness(0.96)', 1);
+    } else {
+      drawYearBlend(yFloat, st.lon, st.lat, st.tile14Px, camCx, camCy, filterStr);
+    }
+
+    // 淡雅三县边界轮廓线（仅作精细参考刻度，不遮挡真实影像变化）
+    if (geo && geo.counties) {
+      ctx.save();
+      ctx.globalAlpha = st.idx === 7 ? 0.55 : 0.30;
+      ctx.beginPath(); traceCounty(geo.counties.anxin, projLL);
+      ctx.setLineDash([7, 5]); ctx.strokeStyle = COL.gold; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.beginPath(); traceCounty(geo.counties.rongcheng, projLL);
+      ctx.strokeStyle = COL.cyan; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 上下左右电影渐变暗角
+  const gTop = ctx.createLinearGradient(0, 0, 0, 495);
+  gTop.addColorStop(0.0, 'rgba(5, 8, 15, 0.97)');
+  gTop.addColorStop(0.60, 'rgba(5, 8, 15, 0.80)');
+  gTop.addColorStop(1.0, 'rgba(5, 8, 15, 0)');
+  ctx.fillStyle = gTop; ctx.fillRect(0, 0, W, 495);
+
+  const gBot = ctx.createLinearGradient(0, 1110, 0, H);
+  gBot.addColorStop(0.0, 'rgba(5, 8, 15, 0)');
+  gBot.addColorStop(0.14, 'rgba(5, 8, 15, 0.90)');
+  gBot.addColorStop(0.24, 'rgba(5, 8, 15, 0.99)');
+  gBot.addColorStop(1.0, 'rgba(5, 8, 15, 1)');
+  ctx.fillStyle = gBot; ctx.fillRect(0, 1110, W, H - 1110);
+
+  const gRight = ctx.createLinearGradient(880, 0, W, 0);
+  gRight.addColorStop(0, 'rgba(5, 8, 15, 0)');
+  gRight.addColorStop(1, 'rgba(5, 8, 15, 0.65)');
+  ctx.fillStyle = gRight; ctx.fillRect(880, 0, 200, H);
+
+  // 分幕空间标注（严格按 stageAlphas 淡入淡出，无跨幕重影）
+  // Stage 0: 冷开场中心年份跳字
+  if (st.stageAlphas[0] > 0.02 && sec < bounds[0].b) {
+    const a0 = st.stageAlphas[0];
+    const yrBadge = YEARS[Math.round(clamp01(yFloat / (YEARS.length - 1)) * (YEARS.length - 1))].lbl;
+    ctx.save();
+    ctx.globalAlpha = a0 * (sec > 2.4 ? clamp01((bounds[0].b - sec) / 0.6) : 1);
+    ctx.font = '700 132px Bahn, sans-serif';
+    ctx.fillStyle = 'rgba(248, 247, 243, 0.28)';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(yrBadge, 493, 780);
+    ctx.font = '600 22px Cascadia, NotoSansVF, sans-serif';
+    ctx.fillStyle = COL.gold;
+    ctx.fillText(sec < 2.24 ? 'FAST FORWARD // 2017 → 2026' : 'REWINDING TO 2017.03...', 493, 868);
+    ctx.restore();
+  }
+
+  // Stage 1: 2017 老村原貌（camLat=39.034 确保北起南张堡/南文营、南至小王营全部落于 y=370..1120 中区）
+  if (st.stageAlphas[1] > 0.02) {
+    const p1 = clamp01((sec - bounds[1].a) / Math.max(0.1, bounds[1].b - bounds[1].a));
+    const a = st.stageAlphas[1];
+    drawCallout(projLL, LM.nanzhangbu,  '容东片区北侧原址', -68,  44, 'right', COL.cyan, a * easeOut(p1 * 3.0));
+    drawCallout(projLL, LM.nanwenying,  '容东核心老村之一',  64,  28, 'left',  COL.cyan, a * easeOut((p1 - 0.16) * 3.0));
+    drawCallout(projLL, LM.baita,       '容东规划西界村落',  52, -26, 'left',  COL.cyan, a * easeOut((p1 - 0.30) * 3.0));
+    drawCallout(projLL, LM.xiaowangying,'原安新大王镇核心区', 62, -52, 'left',  COL.gold, a * easeOut((p1 - 0.48) * 3.0), true);
+  }
+
+  // Stage 2: 2017->2019 静默治水与千年秀林
+  if (st.stageAlphas[2] > 0.02) {
+    const p2 = clamp01((sec - bounds[2].a) / Math.max(0.1, bounds[2].b - bounds[2].a));
+    const a = st.stageAlphas[2];
+    drawCallout(projLL, LM.xiulin, '先种树造林 · 生态先导', -72, -64, 'right', COL.teal, a * easeOut((p2 - 0.20) * 2.8), true);
+    ctx.save();
+    ctx.globalAlpha = a * easeOut((p2 - 0.10) * 2.8);
+    ctx.font = '700 22px NotoSerifVF, serif';
+    ctx.fillStyle = COL.teal;
+    ctx.textAlign = 'left'; ctx.shadowColor = '#000'; ctx.shadowBlur = 12;
+    ctx.fillText('白洋淀北岸 · 生态底盘先清先护', 88, 1140);
+    ctx.restore();
+  }
+
+  // Stage 3: 容东 2019 -> 2020 -> 2022 翻白成城
+  if (st.stageAlphas[3] > 0.02) {
+    const p3 = clamp01((sec - bounds[3].a) / Math.max(0.1, bounds[3].b - bounds[3].a));
+    const a = st.stageAlphas[3];
+    const ghostFade = a * (1 - clamp01((p3 - 0.25) / 0.45));
+    drawCallout(projLL, LM.nanwenying, '2017 老村原址', -58, -42, 'right', 'rgba(248,247,243,0.78)', ghostFade, false, true);
+    drawCallout(projLL, LM.baita,      '2017 老村原址',  46,  42, 'left',  'rgba(248,247,243,0.78)', ghostFade, false, true);
+    const cityFade = a * easeOut((p3 - 0.42) * 3.0);
+    drawCallout(projLL, LM.rongdong, '百栋安置住宅成片落成', 65, -56, 'left', COL.gold, cityFade, true);
+    drawCallout(projLL, LM.gwh,      '雄安新区管委会入驻',   52,  64, 'left', COL.cyan, cityFade);
+  }
+
+  // Stage 4: 启动区 2022 -> 2023 -> 2025 骨架成型
+  if (st.stageAlphas[4] > 0.02) {
+    const p4 = clamp01((sec - bounds[4].a) / Math.max(0.1, bounds[4].b - bounds[4].a));
+    const a = st.stageAlphas[4];
+    drawCallout(projLL, LM.starnet, '骨干十字路网贯通', -88, -68, 'right', COL.teal, a * easeOut(p4 * 3.0));
+    drawCallout(projLL, LM.jrd,     '水系公园与CBD基建', 48, 66, 'left', COL.gold, a * easeOut((p4 - 0.30) * 3.0), true);
+  }
+
+  // Stage 6: 2026 北翼实景成型（星网、体育中心、宣武医院、四高校）
+  if (st.stageAlphas[6] > 0.02) {
+    const p6 = clamp01((sec - bounds[6].a) / Math.max(0.1, bounds[6].b - bounds[6].a));
+    const a = st.stageAlphas[6];
+    drawCallout(projLL, LM.starnet, '首家迁驻央企总部',    26,  62, 'left',  COL.cyan, a * easeOut(p6 * 3.2), true);
+    drawCallout(projLL, LM.sport,   '大型体育场馆落成',    34, -84, 'left',  '#FFFFFF', a * easeOut((p6 - 0.16) * 3.2), true);
+    drawCallout(projLL, LM.xuanwu,  '启动区医疗核心投用',  38,  88, 'left',  COL.cyan, a * easeOut((p6 - 0.30) * 3.2));
+
+    const uA = a * easeOut((p6 - 0.45) * 3.0);
+    if (uA > 0.02) {
+      drawSmallDot(projLL, LM.bjtu, COL.gold, uA);
+      drawSmallDot(projLL, LM.cugb, COL.gold, uA);
+      drawSmallDot(projLL, LM.ustb, COL.gold, uA);
+      drawSmallDot(projLL, LM.bjfu, COL.gold, uA);
+      const pMid = projLL(116.004, 39.027);
+      ctx.save();
+      ctx.globalAlpha = uA;
+      ctx.beginPath(); ctx.ellipse(pMid.x, pMid.y, 58, 22, -0.08, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(232,198,125,0.78)'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.stroke();
+      ctx.setLineDash([]);
+      const ex = pMid.x + 12, ey = pMid.y + 84;
+      ctx.beginPath(); ctx.moveTo(pMid.x, pMid.y + 22); ctx.lineTo(ex, ey);
+      ctx.strokeStyle = COL.gold; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 12;
+      ctx.textBaseline = 'bottom'; ctx.font = '700 22px NotoSansVF, sans-serif'; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('四所北京疏解高校', ex, ey - 2);
+      ctx.textBaseline = 'top'; ctx.font = '600 16px NotoSansVF, sans-serif'; ctx.fillStyle = COL.gold;
+      ctx.fillText('北交 · 地大 · 北科 · 北林', ex, ey + 4);
+      ctx.restore();
+    }
+  }
+
+  // Stage 7: 终章 —— 2026 暮色全景 + 5 处老村真实坐标幽灵叠印
+  if (st.stageAlphas[7] > 0.02) {
+    const p7 = clamp01((sec - bounds[7].a) / Math.max(0.1, bounds[7].b - bounds[7].a));
+    const a = st.stageAlphas[7];
+    drawGhostVillage(projLL, LM.nanzhangbu,   a * easeOut((p7 - 0.04) * 3.0), sec * 2.4);
+    drawGhostVillage(projLL, LM.baita,        a * easeOut((p7 - 0.14) * 3.0), sec * 2.4 + 1.0);
+    drawGhostVillage(projLL, LM.nanwenying,   a * easeOut((p7 - 0.24) * 3.0), sec * 2.4 + 2.0);
+    drawGhostVillage(projLL, LM.xiaowangying, a * easeOut((p7 - 0.34) * 3.0), sec * 2.4 + 3.0);
+    drawGhostVillage(projLL, LM.dawang,       a * easeOut((p7 - 0.44) * 3.0), sec * 2.4 + 4.0);
+  }
+
+  // 杂志排印、时间轴进度尺与字幕
+  drawEditorialAndSubs(sec, bounds, st, yFloat);
+
+  // 结尾最后 0.45s 优雅微暗收黑
+  const rem = tl.duration - sec;
+  if (rem < 0.45) {
+    ctx.fillStyle = `rgba(5, 8, 15, ${(clamp01((0.45 - rem) / 0.45) * 0.92).toFixed(3)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // 35mm 电影颗粒
+  if (grainPat) {
+    ctx.save();
+    ctx.translate(((sec * 165) % 256) - 128, ((sec * 91) % 256) - 128);
+    ctx.fillStyle = grainPat;
+    ctx.fillRect(-128, -128, W + 256, H + 256);
+    ctx.restore();
+  }
+
+  return document.getElementById('c').toDataURL('image/jpeg', 0.92);
+};
+</script>
+</body>
+</html>

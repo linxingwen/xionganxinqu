@@ -18,6 +18,7 @@ const lat2y = (lat, z) => Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180)
 const SCENES = [
   { id: 'baiyangdian', label: '白洋淀特写', w: 115.85, s: 38.80, e: 116.15, n: 38.97, z: 13 },
   { id: 'newarea_full', label: '雄安新区全景', w: 115.55, s: 38.72, e: 116.25, n: 39.05, z: 12 },
+  { id: 'newarea_wide', label: '雄安三县全境加宽全景', w: 115.42, s: 38.30, e: 116.50, n: 39.35, z: 12 },
   { id: 'startzone', label: '启动区/容东', w: 115.75, s: 38.88, e: 116.02, n: 39.02, z: 13 },
 ];
 

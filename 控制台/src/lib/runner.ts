@@ -31,8 +31,14 @@ export class StopError extends Error {
 export function killTree(pid: number | undefined): void {
   if (!pid) return;
   if (process.platform === "win32") {
-    execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, () => {
-      /* 进程可能已退出，忽略 */
+    execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 2000 }, (err) => {
+      if (err) {
+        try {
+          process.kill(pid);
+        } catch {
+          /* 进程可能已退出，忽略 */
+        }
+      }
     });
   } else {
     try {
@@ -135,6 +141,7 @@ export class TaskEngine {
 
     // 心跳：证明本进程还活着（崩溃后锁会因停止续期被回收）
     const heartbeat = setInterval(() => this.locks.touch(task.id), HEARTBEAT_MS);
+    heartbeat.unref();
     entry.timers.push(heartbeat);
 
     const timeout = setTimeout(() => {

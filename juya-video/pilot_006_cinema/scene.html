@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>雄安三县征地全景 · 673份公开公告解码</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #050B14;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  }
+  canvas {
+    width: 1080px; height: 1920px;
+    max-width: 100vw; max-height: 100vh;
+    object-fit: contain;
+    display: block;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920"></canvas>
+<script>
+(() => {
+  const W = 1080, H = 1920;
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const FONT = "'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif";
+
+  // Copernicus Sentinel-2 newarea_full.png (z=12, x:3362..3370, y:1564..1569) 精确 Web Mercator 地理边界
+  const SAT_BOUNDS = {
+    lonW: 115.48828125,
+    lonE: 116.279296875,
+    latN: 39.0959629363,
+    latS: 38.6855097600,
+  };
+
+  // 三县地理锚点（经纬度用于地图空间示意标注，以官方发布为准）
+  const ANCHORS = [
+    // 容城
+    { county: 'rc', name: '容城县城', lon: 115.868, lat: 39.051, r: 10, dir: 'left', overview: true },
+    { county: 'rc', name: '西牛营',   lon: 115.898, lat: 39.035, r: 8,  dir: 'right', overview: false },
+    { county: 'rc', name: '大河片区', lon: 115.928, lat: 39.018, r: 11, dir: 'right', overview: true },
+    { county: 'rc', name: '东牛村',   lon: 115.908, lat: 39.002, r: 7,  dir: 'left', overview: false },
+    // 雄县
+    { county: 'xx', name: '雄安站',   lon: 116.153, lat: 39.056, r: 9,  dir: 'right', overview: true },
+    { county: 'xx', name: '雄县县城', lon: 116.105, lat: 38.992, r: 10, dir: 'right', overview: true },
+    { county: 'xx', name: '西安各庄', lon: 116.082, lat: 38.965, r: 11, dir: 'left', overview: true },
+    { county: 'xx', name: '王黑营',   lon: 116.134, lat: 38.972, r: 8,  dir: 'right', overview: false },
+    // 安新
+    { county: 'ax', name: '安新县城', lon: 115.932, lat: 38.932, r: 9,  dir: 'left', overview: true },
+    { county: 'ax', name: '西马片区', lon: 115.845, lat: 38.902, r: 8,  dir: 'left', overview: false },
+    { county: 'ax', name: '寨里村',   lon: 115.872, lat: 38.884, r: 10, dir: 'right', overview: true },
+    { county: 'ax', name: '赵北口',   lon: 116.088, lat: 38.912, r: 9,  dir: 'right', overview: true },
+  ];
+
+  // 重要线性工程示意走廊
+  const RAIL_XIONGSHANG = [[116.153, 39.056], [116.135, 38.985], [116.115, 38.890], [116.095, 38.760]];
+  const RIVER_DAQING = [[115.855, 38.948], [115.965, 38.952], [116.082, 38.960], [116.195, 38.978]];
+  const DIKE_ANXIN = [[115.842, 38.902], [115.925, 38.892], [116.015, 38.900], [116.098, 38.912]];
+
+  let TIMELINE = {
+    duration: 49.75,
+    sentences: [
+      { i: 0, text: '雄安新区过去四年，究竟征了哪些地方？', a: 0.0, b: 2.86 },
+      { i: 1, text: '我们把容城、雄县、安新三县官网全部打通，整理出 673 份公开征地公告。', a: 3.01, b: 8.77 },
+      { i: 2, text: '严格按法定三阶段拆开看，不重复累加：正式批复征收累计 65,650 亩，近 98.4% 可精确量化。', a: 8.92, b: 16.42 },
+      { i: 3, text: '先看容城：403 条公告，独揽三县九成以上正式征收面积，重心压在起步区与大河片区，城内、西牛营、东牛频频上榜。', a: 16.57, b: 25.2 },
+      { i: 4, text: '转向雄县：164 条公告，主攻雄商高铁与大清河、赵王新河行洪通道，西安各庄、王黑营、三铺出现最多。', a: 25.35, b: 33.11 },
+      { i: 5, text: '再看白洋淀边的安新：106 条公告，高度聚焦淀区治水与防洪加固，集中在寨里、西马和赵北口一带。', a: 33.26, b: 40.77 },
+      { i: 6, text: '从时间线看，2026 年整体高位回落，但 7 月到 11 月仍有集中放量。关注淀边儿生活，评论区告诉我你想查哪个村。', a: 40.92, b: 49.75 },
+    ],
+  };
+  let SAT_IMG = null;
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function easeInOut(t) { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); }
+  function easeOut(t) { t = clamp(t, 0, 1); return 1 - Math.pow(1 - t, 3); }
+
+  const COS_LAT = Math.cos(38.92 * Math.PI / 180);
+  function proj(lon, lat, cam) {
+    return {
+      x: W * 0.5 + (lon - cam.lon) * COS_LAT * cam.scale,
+      y: cam.cy - (lat - cam.lat) * cam.scale,
+    };
+  }
+
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function getCamera(sec) {
+    const s = TIMELINE.sentences;
+    const endT = TIMELINE.duration + 1.8;
+    // [t, lon, lat, scale, cyRatio]
+    const keys = [
+      [0.0,         115.96, 38.94, 1850, 0.56],
+      [s[1].a,      115.97, 38.95, 2050, 0.56],
+      [s[2].a - 0.1,115.98, 38.95, 2150, 0.56],
+      [s[2].a + 1.0,115.96, 38.95, 1880, 0.58],
+      [s[3].a - 0.2,115.96, 38.95, 1880, 0.58],
+      [s[3].a + 1.2,115.89, 39.025, 4200, 0.36], // 飞向容城与大河片区
+      [s[4].a - 0.2,115.90, 39.020, 4100, 0.36],
+      [s[4].a + 1.2,116.11, 38.990, 3850, 0.36], // 平移东至雄县+雄安站+大清河
+      [s[5].a - 0.2,116.11, 38.985, 3750, 0.36],
+      [s[5].a + 1.2,115.95, 38.900, 3650, 0.36], // 南下白洋淀与安新沿淀村带
+      [s[6].a - 0.2,115.96, 38.898, 3550, 0.36],
+      [s[6].a + 1.3,115.97, 38.945, 1950, 0.42], // 拉远全景 + 2023-2026 时间线
+      [endT,        115.97, 38.945, 1880, 0.42],
+    ];
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k0 = keys[i], k1 = keys[i + 1];
+      if (sec <= k1[0]) {
+        const u = easeInOut((sec - k0[0]) / Math.max(0.001, k1[0] - k0[0]));
+        return {
+          lon: lerp(k0[1], k1[1], u),
+          lat: lerp(k0[2], k1[2], u),
+          scale: Math.exp(lerp(Math.log(k0[3]), Math.log(k1[3]), u)),
+          cy: H * lerp(k0[4], k1[4], u),
+        };
+      }
+    }
+    const last = keys[keys.length - 1];
+    return { lon: last[1], lat: last[2], scale: last[3], cy: H * last[4] };
+  }
+
+  function getSubtitleSlice(sec) {
+    const sents = TIMELINE.sentences;
+    const sent = sents.find((s) => sec >= s.a && sec <= s.b + 0.14);
+    if (!sent) return '';
+    const rawParts = sent.text
+      .split(/(?<=[，。！？：；])/)
+      .map((p) => p.replace(/[，。！？：；]+$/, '').trim())
+      .filter(Boolean);
+    const parts = [];
+    for (const p of rawParts) {
+      if (parts.length > 0 && parts[parts.length - 1].length + p.length <= 16) {
+        parts[parts.length - 1] += '，' + p;
+      } else {
+        parts.push(p);
+      }
+    }
+    const totalChars = parts.reduce((a, b) => a + b.length, 0) || 1;
+    const dur = Math.max(sent.b - sent.a, 0.4);
+    let cursor = sent.a;
+    for (const part of parts) {
+      const segDur = dur * (part.length / totalChars);
+      if (sec <= cursor + segDur + 0.05) return part;
+      cursor += segDur;
+    }
+    return parts[parts.length - 1] || '';
+  }
+
+  function drawPolyline(pts, cam, color, width, dash = []) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    pts.forEach(([lon, lat], i) => {
+      const p = proj(lon, lat, cam);
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBeacon(anchor, cam, sec, color, activeBoost = 1) {
+    const p = proj(anchor.lon, anchor.lat, cam);
+    if (p.x < -80 || p.x > W + 80 || p.y < -80 || p.y > H + 80) return;
+    const pulse = (sec * 1.15 + anchor.lon * 7) % 1;
+    const ringR = anchor.r * (1.2 + pulse * 2.8) * activeBoost;
+    ctx.save();
+    // 外扩展脉冲环
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = (1 - pulse) * 0.55 * activeBoost;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    // 光晕
+    ctx.globalAlpha = 0.25 * activeBoost;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, anchor.r * 1.9 * activeBoost, 0, Math.PI * 2);
+    ctx.fill();
+    // 核心点
+    ctx.globalAlpha = 0.96;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, anchor.r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, anchor.r * 0.30, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 标签（全览只显主锚点并分左右放置防重叠；特写幕显本县全部村点）
+    const isZoomedCounty = cam.scale > 2800;
+    if (activeBoost > 0.7 && (isZoomedCounty || anchor.overview)) {
+      ctx.font = `700 22px ${FONT}`;
+      const tw = ctx.measureText(anchor.name).width;
+      const bw = tw + 20;
+      const bx = anchor.dir === 'left' ? p.x - 16 - bw : p.x + 16;
+      const by = p.y - 18;
+      ctx.globalAlpha = 0.88;
+      ctx.fillStyle = 'rgba(7, 15, 28, 0.90)';
+      roundRectPath(bx, by, bw, 34, 6);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(anchor.name, bx + 10, by + 17);
+    }
+    ctx.restore();
+  }
+
+  function drawGlassCard(x, y, w, h, accentColor) {
+    ctx.save();
+    roundRectPath(x, y, w, h, 14);
+    ctx.fillStyle = 'rgba(8, 17, 32, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // 顶部强识别色条
+    ctx.fillStyle = accentColor;
+    roundRectPath(x, y, w, 5, 3);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawScene(sec) {
+    const s = TIMELINE.sentences;
+    const totalDur = TIMELINE.duration + 1.8;
+    const cam = getCamera(sec);
+
+    // 1. 深墨蓝底
+    const bg = ctx.createRadialGradient(W * 0.5, cam.cy, 80, W * 0.5, H * 0.5, H * 0.78);
+    bg.addColorStop(0, '#0E1F38');
+    bg.addColorStop(0.55, '#081222');
+    bg.addColorStop(1, '#040912');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 精确配准的 Sentinel-2 雄安+白洋淀真彩遥感底图（加冷蓝战术调色，S2 对比柱图时柔和压暗）
+    if (SAT_IMG) {
+      const pNW = proj(SAT_BOUNDS.lonW, SAT_BOUNDS.latN, cam);
+      const pSE = proj(SAT_BOUNDS.lonE, SAT_BOUNDS.latS, cam);
+      const dimForS2 = (sec >= s[2].a - 0.2 && sec < s[3].a + 0.1)
+        ? 0.42 + 0.58 * (1 - clamp(easeInOut((sec - s[2].a) / 0.5) * (1 - easeInOut((sec - (s[3].a - 0.3)) / 0.4)), 0, 1))
+        : 1.0;
+      const endFade = sec >= TIMELINE.duration - 0.3
+        ? clamp(1 - 0.55 * easeOut((sec - (TIMELINE.duration - 0.3)) / 1.2), 0.4, 1)
+        : 1.0;
+      ctx.save();
+      ctx.globalAlpha = 0.72 * dimForS2 * endFade;
+      ctx.drawImage(SAT_IMG, pNW.x, pNW.y, pSE.x - pNW.x, pSE.y - pNW.y);
+      ctx.fillStyle = 'rgba(7, 17, 34, 0.42)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
+    // 3. 测绘经纬暗网
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125, 196, 255, 0.08)';
+    ctx.lineWidth = 1;
+    for (let lon = 115.5; lon <= 116.3; lon += 0.1) {
+      const p0 = proj(lon, 38.65, cam), p1 = proj(lon, 39.15, cam);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    }
+    for (let lat = 38.7; lat <= 39.15; lat += 0.05) {
+      const p0 = proj(115.45, lat, cam), p1 = proj(116.35, lat, cam);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4. 线性工程与防洪河堤走廊
+    const inXx = sec >= s[4].a - 0.3 && sec < s[5].a;
+    const inAx = sec >= s[5].a - 0.3 && sec < s[6].a;
+    drawPolyline(RAIL_XIONGSHANG, cam, inXx ? '#38BDF8' : 'rgba(56, 189, 248, 0.30)', inXx ? 5 : 2.5, [12, 8]);
+    drawPolyline(RIVER_DAQING, cam, inXx ? '#22D3EE' : 'rgba(34, 211, 238, 0.25)', inXx ? 5 : 2.2);
+    drawPolyline(DIKE_ANXIN, cam, inAx ? '#2DD4BF' : 'rgba(45, 212, 191, 0.25)', inAx ? 5 : 2.2);
+
+    // 5. 三县锚点信标
+    const act = s.findIndex((x) => sec >= x.a && sec <= x.b + 0.15);
+    const curAct = act === -1 ? (sec > s[6].b ? 6 : 0) : act;
+    for (const a of ANCHORS) {
+      let color = '#38BDF8', boost = 0.65;
+      if (a.county === 'rc') {
+        color = '#E04F33';
+        boost = curAct === 3 ? 1.25 : (curAct <= 1 || curAct === 6 ? 0.85 : 0.35);
+      } else if (a.county === 'xx') {
+        color = '#38BDF8';
+        boost = curAct === 4 ? 1.25 : (curAct <= 1 || curAct === 6 ? 0.85 : 0.35);
+      } else {
+        color = '#2DD4BF';
+        boost = curAct === 5 ? 1.25 : (curAct <= 1 || curAct === 6 ? 0.85 : 0.35);
+      }
+      drawBeacon(a, cam, sec, color, boost);
+    }
+
+    // 6. 顶部航天级 HUD 遥测条 (y=96)
+    ctx.save();
+    ctx.fillStyle = 'rgba(7, 15, 28, 0.78)';
+    ctx.fillRect(0, 0, W, 155);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(64, 146); ctx.lineTo(W - 64, 146); ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#E04F33';
+    ctx.beginPath(); ctx.arc(76, 98, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `800 26px ${FONT}`;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText('淀边儿生活 · 雄安三县空间数据库', 96, 98);
+
+    ctx.textAlign = 'right';
+    ctx.font = `700 22px monospace`;
+    ctx.fillStyle = '#7DD3FC';
+    const actNum = String(curAct + 1).padStart(2, '0');
+    ctx.fillText(`${cam.lat.toFixed(3)}°N ${cam.lon.toFixed(3)}°E  |  ACT ${actNum}/07`, W - 64, 98);
+    ctx.restore();
+
+    // 7. 分幕数据新闻前景层 (严格保持右界 <= 940，避让抖音右侧按钮柱)
+    drawActLayers(sec, s, totalDur);
+
+    // 8. 底部字幕与合规来源脚注
+    drawSubtitlesAndFooter(sec);
+  }
+
+  function drawActLayers(sec, s, totalDur) {
+    ctx.save();
+    // --- S0 (0 .. s[1].a): 震撼开篇悬念 ---
+    if (sec < s[1].a + 0.15) {
+      const fadeOut = sec > s[1].a - 0.25 ? 1 - easeInOut((sec - (s[1].a - 0.25)) / 0.4) : 1;
+      const inU = easeOut(sec / 0.55);
+      ctx.globalAlpha = clamp(fadeOut * inU, 0, 1);
+
+      drawGlassCard(64, 210, 860, 290, '#E04F33');
+      ctx.textAlign = 'left';
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#F87171';
+      ctx.fillText('2022.09 — 2026.11  ·  官方公开公告实测解码', 100, 268);
+      ctx.font = `900 72px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('雄安三县征地全景', 96, 355);
+      ctx.font = `600 28px ${FONT}`;
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText('容城 · 雄县 · 安新   究竟征了哪些村与大工程？', 100, 432);
+    }
+
+    // --- S1 (s[1].a .. s[2].a): 673份公告总库与三县构成 ---
+    if (sec >= s[1].a - 0.1 && sec < s[2].a + 0.15) {
+      const loc = sec - s[1].a;
+      const a = easeOut(loc / 0.35) * (sec > s[2].a - 0.25 ? 1 - easeInOut((sec - (s[2].a - 0.25)) / 0.35) : 1);
+      ctx.globalAlpha = clamp(a, 0, 1);
+
+      const uCount = easeOut(loc / 1.4);
+      const countVal = Math.round(673 * uCount);
+      drawGlassCard(64, 195, 860, 355, '#38BDF8');
+      ctx.textAlign = 'left';
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('三县人民政府官网 + 政务信息公开平台', 100, 250);
+
+      ctx.font = `900 120px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(`${countVal}`, 96, 368);
+      const numW = ctx.measureText(`${countVal}`).width;
+      ctx.font = `800 40px ${FONT}`;
+      ctx.fillStyle = '#E04F33';
+      ctx.fillText('份征地公告', 112 + numW, 366);
+
+      // 三县构成进度条
+      const barY = 442, barW = 780, barH = 26;
+      const pRc = (403 / 673) * barW * easeOut((loc - 0.3) / 0.9);
+      const pXx = (164 / 673) * barW * easeOut((loc - 0.45) / 0.9);
+      const pAx = (106 / 673) * barW * easeOut((loc - 0.6) / 0.9);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(100, barY, barW, barH);
+      ctx.fillStyle = '#E04F33'; ctx.fillRect(100, barY, pRc, barH);
+      ctx.fillStyle = '#38BDF8'; ctx.fillRect(100 + pRc, barY, pXx, barH);
+      ctx.fillStyle = '#2DD4BF'; ctx.fillRect(100 + pRc + pXx, barY, pAx, barH);
+
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#FCA5A5'; ctx.fillText('■ 容城 403 条 (59.9%)', 100, 505);
+      ctx.fillStyle = '#7DD3FC'; ctx.fillText('■ 雄县 164 条 (24.4%)', 395, 505);
+      ctx.fillStyle = '#5EEAD4'; ctx.fillText('■ 安新 106 条 (15.7%)', 675, 505);
+    }
+
+    // --- S2 (s[2].a .. s[3].a): 严格三阶段拆解，绝不重复累加 ---
+    if (sec >= s[2].a - 0.1 && sec < s[3].a + 0.15) {
+      const loc = sec - s[2].a;
+      const a = easeOut(loc / 0.35) * (sec > s[3].a - 0.25 ? 1 - easeInOut((sec - (s[3].a - 0.25)) / 0.35) : 1);
+      ctx.globalAlpha = clamp(a, 0, 1);
+
+      drawGlassCard(64, 210, 860, 740, '#E04F33');
+      ctx.textAlign = 'left';
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#F87171';
+      ctx.fillText('数据严谨性 · 按法定三阶段独立核算（严禁跨阶段累加）', 100, 265);
+      ctx.font = `900 50px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('不重复累加，看真实落地量', 100, 326);
+
+      const stages = [
+        { label: '① 征收土地预公告 / 告知书', sub: '238 条 · 意向拟征阶段', val: 58493.9, color: '#64748B', delay: 0.3 },
+        { label: '② 征地补偿安置方案公告',   sub: '208 条 · 补偿方案公示', val: 65193.4, color: '#38BDF8', delay: 0.7 },
+        { label: '③ 征收土地公告（正式批复）', sub: '227 条 · 省政府批复落地', val: 65650.0, color: '#E04F33', delay: 1.1 },
+      ];
+      stages.forEach((st, idx) => {
+        const y = 415 + idx * 145;
+        const u = easeOut((loc - st.delay) / 0.9);
+        const w = (st.val / 70000) * 760 * u;
+        ctx.font = `700 26px ${FONT}`;
+        ctx.fillStyle = idx === 2 ? '#FFFFFF' : '#CBD5E1';
+        ctx.fillText(st.label, 100, y);
+        ctx.font = `600 21px ${FONT}`;
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText(st.sub, 100, y + 32);
+
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        roundRectPath(100, y + 52, 760, 30, 6); ctx.fill();
+        ctx.fillStyle = st.color;
+        roundRectPath(100, y + 52, Math.max(8, w), 30, 6); ctx.fill();
+
+        ctx.textAlign = 'right';
+        ctx.font = `800 28px ${FONT}`;
+        ctx.fillStyle = idx === 2 ? '#FF8A6B' : '#E2E8F0';
+        ctx.fillText(`${Math.round(st.val * u).toLocaleString()} 亩`, 860, y + 8);
+        ctx.textAlign = 'left';
+      });
+
+      // 底部量化率勋章
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      roundRectPath(100, 860, 760, 56, 8); ctx.fill();
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('662 / 673 条已提取精确公顷与折算亩数 · 面积可量化率 98.4%', 122, 895);
+    }
+
+    // --- S3 (s[3].a .. s[4].a): 容城县数据遥测卡（地图在上，卡片在下不遮卫星中心） ---
+    if (sec >= s[3].a - 0.1 && sec < s[4].a + 0.15) {
+      const loc = sec - s[3].a;
+      const a = easeOut(loc / 0.35) * (sec > s[4].a - 0.25 ? 1 - easeInOut((sec - (s[4].a - 0.25)) / 0.35) : 1);
+      ctx.globalAlpha = clamp(a, 0, 1);
+
+      drawGlassCard(64, 960, 860, 520, '#E04F33');
+      ctx.textAlign = 'left';
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#F87171';
+      ctx.fillText('COUNTY 01  ·  容城县人民政府官网', 100, 1015);
+      ctx.font = `900 58px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('容城：403 条公告', 100, 1086);
+
+      ctx.font = `800 40px ${FONT}`;
+      ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('正式征收 61,307.7 亩', 100, 1168);
+      ctx.font = `600 26px ${FONT}`;
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('占三县正式批复总面积 93.4%（共 182 份批复）', 100, 1214);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      roundRectPath(100, 1254, 780, 184, 10); ctx.fill();
+      ctx.font = `700 25px ${FONT}`;
+      ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('空间主线：起步区 · 大河片区成片开发（单独选址 28 条）', 124, 1304);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText('高频村：城内村(17) · 西牛营(15) · 东牛(13) · 李茂(12)', 124, 1356);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = `600 22px ${FONT}`;
+      ctx.fillText('最新动态：2026-11-17 仍新批复西牛营/北庄、东牛村大片用地', 124, 1406);
+    }
+
+    // --- S4 (s[4].a .. s[5].a): 雄县数据遥测卡 ---
+    if (sec >= s[4].a - 0.1 && sec < s[5].a + 0.15) {
+      const loc = sec - s[4].a;
+      const a = easeOut(loc / 0.35) * (sec > s[5].a - 0.25 ? 1 - easeInOut((sec - (s[5].a - 0.25)) / 0.35) : 1);
+      ctx.globalAlpha = clamp(a, 0, 1);
+
+      drawGlassCard(64, 960, 860, 520, '#38BDF8');
+      ctx.textAlign = 'left';
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('COUNTY 02  ·  雄县人民政府官网', 100, 1015);
+      ctx.font = `900 58px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('雄县：164 条公告', 100, 1086);
+
+      ctx.font = `800 40px ${FONT}`;
+      ctx.fillStyle = '#38BDF8';
+      ctx.fillText('补偿安置 87 条 · 11,267.1 亩', 100, 1168);
+      ctx.font = `600 26px ${FONT}`;
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('另有预公告 65 条（4,552 亩）、正式征收 12 条（1,871 亩）', 100, 1214);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      roundRectPath(100, 1254, 780, 184, 10); ctx.fill();
+      ctx.font = `700 25px ${FONT}`;
+      ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('空间主线：雄商高铁雄县段 + 大清河 / 赵王新河 / 友谊河水系', 124, 1304);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText('高频村：西安各庄(22 · 三县第一) · 王黑营(15) · 三铺(15)', 124, 1356);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = `600 22px ${FONT}`;
+      ctx.fillText('外围节点：东侯留(14)、东安各庄(14) 等紧邻交通/排涝廊道', 124, 1406);
+    }
+
+    // --- S5 (s[5].a .. s[6].a): 安新县数据遥测卡 ---
+    if (sec >= s[5].a - 0.1 && sec < s[6].a + 0.15) {
+      const loc = sec - s[5].a;
+      const a = easeOut(loc / 0.35) * (sec > s[6].a - 0.25 ? 1 - easeInOut((sec - (s[6].a - 0.25)) / 0.35) : 1);
+      ctx.globalAlpha = clamp(a, 0, 1);
+
+      drawGlassCard(64, 960, 860, 520, '#2DD4BF');
+      ctx.textAlign = 'left';
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#5EEAD4';
+      ctx.fillText('COUNTY 03  ·  安新县政府信息公开平台', 100, 1015);
+      ctx.font = `900 58px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('安新：106 条公告', 100, 1086);
+
+      ctx.font = `800 40px ${FONT}`;
+      ctx.fillStyle = '#2DD4BF';
+      ctx.fillText('预公告 58 条 · 正式征收 33 条', 100, 1168);
+      ctx.font = `600 26px ${FONT}`;
+      ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('预公告 5,970.1 亩 / 正式征收 2,471.0 亩（另补偿方案 15 条）', 100, 1214);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      roundRectPath(100, 1254, 780, 184, 10); ctx.fill();
+      ctx.font = `700 25px ${FONT}`;
+      ctx.fillStyle = '#5EEAD4';
+      ctx.fillText('空间主线：白洋淀周边治水 + 新安北堤加固 + 漕府河口/瀑河工程', 124, 1304);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText('高频村：寨里(13) · 西马四(9) · 西马三(9) · 西马二(8) · 东马(8)', 124, 1356);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = `600 22px ${FONT}`;
+      ctx.fillText('最新动态：2026-11-30 新发赵北口南街村枣林庄枢纽衔接段预公告', 124, 1406);
+    }
+
+    // --- S6 (s[6].a .. end): 2023-2026 趋势图 + 2026 下半年脉冲 + 品牌落版 ---
+    if (sec >= s[6].a - 0.1) {
+      const loc = sec - s[6].a;
+      const inA = easeOut(loc / 0.4);
+      const isCTA = sec >= s[6].a + 4.4;
+      const chartFade = isCTA ? clamp(1 - easeInOut((sec - (s[6].a + 4.4)) / 0.45), 0, 1) : 1;
+
+      if (chartFade > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = clamp(inA * chartFade, 0, 1);
+      drawGlassCard(64, 835, 860, 620, '#38BDF8');
+      ctx.textAlign = 'left';
+      ctx.font = `700 24px ${FONT}`;
+      ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('TEMPORAL RHYTHM  ·  三县年度发布与 2026 下半年脉冲', 100, 888);
+
+      // 左侧：2023 -> 2026 年度柱状图
+      const yrs = [
+        { y: '2023', n: 219, c: '#38BDF8' },
+        { y: '2024', n: 222, c: '#38BDF8' },
+        { y: '2025', n: 137, c: '#60A5FA' },
+        { y: '2026*', n: 91, c: '#E04F33' },
+      ];
+      const baseLine = 1140;
+      yrs.forEach((d, idx) => {
+        const bx = 115 + idx * 96;
+        const barU = easeOut((loc - idx * 0.15) / 0.8);
+        const bh = (d.n / 230) * 165 * barU;
+        ctx.fillStyle = d.c;
+        roundRectPath(bx, baseLine - bh, 54, Math.max(4, bh), 6);
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.font = `800 24px ${FONT}`;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(`${Math.round(d.n * barU)}`, bx + 27, baseLine - bh - 16);
+        ctx.font = `700 22px ${FONT}`;
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText(d.y, bx + 27, baseLine + 28);
+      });
+
+      // 右侧：2026 月度折线（前低后高，9月峰值 29 条）
+      const m26 = [3, 6, 1, 2, 3, 2, 12, 8, 29, 12, 13];
+      const mx0 = 535, mw = 340, mBase = 1140;
+      ctx.textAlign = 'left';
+      ctx.font = `700 23px ${FONT}`;
+      ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('2026年1–11月：下半年集中放量', mx0, 945);
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(mx0, mBase); ctx.lineTo(mx0 + mw, mBase); ctx.stroke();
+
+      const lineU = easeOut((loc - 0.6) / 1.4);
+      const maxIdx = lineU * (m26.length - 1);
+      ctx.beginPath();
+      for (let i = 0; i <= Math.floor(maxIdx); i++) {
+        const px = mx0 + (i / (m26.length - 1)) * mw;
+        const py = mBase - (m26[i] / 32) * 145;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      if (maxIdx < m26.length - 1) {
+        const i0 = Math.floor(maxIdx), frac = maxIdx - i0;
+        const px = mx0 + (maxIdx / (m26.length - 1)) * mw;
+        const py = mBase - (lerp(m26[i0], m26[i0 + 1], frac) / 32) * 145;
+        ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = '#E04F33';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // 9月峰值标注 (index=8, val=29)
+      if (maxIdx >= 8) {
+        const px9 = mx0 + (8 / 10) * mw, py9 = mBase - (29 / 32) * 145;
+        ctx.fillStyle = '#E04F33';
+        ctx.beginPath(); ctx.arc(px9, py9, 8, 0, Math.PI * 2); ctx.fill();
+        ctx.font = `800 23px ${FONT}`;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.fillText('9月峰值 29条', px9 - 10, py9 - 22);
+      }
+      ctx.textAlign = 'left';
+      ctx.font = `600 20px ${FONT}`;
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText('1月', mx0, mBase + 26);
+      ctx.fillText('7月(12)', mx0 + mw * 0.52, mBase + 26);
+      ctx.fillText('11月(13)', mx0 + mw - 66, mBase + 26);
+
+      // 底部总结条
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      roundRectPath(100, 1210, 780, 200, 10); ctx.fill();
+      ctx.font = `700 27px ${FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('下一步：评论区报上你关心的「村名 / 工程线」', 126, 1272);
+      ctx.font = `600 24px ${FONT}`;
+      ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('全库 2,280 条官网公告 + 446 个村卡已入库，按村拆解原文明细', 126, 1326);
+      ctx.font = `600 20px ${FONT}`;
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText('*注：2026年数据统计截至 2026年11月30日（4 条 2022年公告与 2012/2016 早期档未入年度柱）', 126, 1378);
+      ctx.restore();
+      }
+
+      // 终幕品牌落版卡片（平滑接替下方卡片位置，完全不遮上方三县卫星全景）
+      if (isCTA) {
+        const ctaU = easeOut((sec - (s[6].a + 4.65)) / 0.45);
+        ctx.save();
+        ctx.globalAlpha = clamp(ctaU, 0, 1);
+        drawGlassCard(64, 980, 860, 420, '#E04F33');
+        ctx.textAlign = 'left';
+        ctx.font = `700 24px ${FONT}`;
+        ctx.fillStyle = '#7DD3FC';
+        ctx.fillText('公众号 & 视频同步更新  ·  全部数字源自三县官网正文', 100, 1045);
+        ctx.font = `900 70px ${FONT}`;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText('关注「淀边儿生活」', 96, 1138);
+        ctx.font = `800 38px ${FONT}`;
+        ctx.fillStyle = '#FF8A6B';
+        ctx.fillText('评论区留言你想查哪个村 ↓', 100, 1222);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        roundRectPath(100, 1268, 780, 92, 10); ctx.fill();
+        ctx.font = `600 24px ${FONT}`;
+        ctx.fillStyle = '#CBD5E1';
+        ctx.fillText('全库 2,280 条官网公告 + 446 个村卡，持续按村与工程拆解原文明细', 124, 1322);
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawSubtitlesAndFooter(sec) {
+    const sub = getSubtitleSlice(sec);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (sub) {
+      ctx.font = `800 40px ${FONT}`;
+      const padX = 28;
+      const tw = ctx.measureText(sub).width;
+      const boxW = Math.min(920, tw + padX * 2);
+      ctx.fillStyle = 'rgba(5, 11, 22, 0.84)';
+      roundRectPath(W * 0.5 - boxW * 0.5, H - 270, boxW, 74, 14);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(sub, W * 0.5, H - 233, boxW - 24);
+    }
+
+    ctx.font = `500 18px ${FONT}`;
+    ctx.fillStyle = 'rgba(180, 200, 225, 0.58)';
+    ctx.fillText('数据：容城/雄县/安新县政府官网公开公告（2022–2026）· 卫星图：Copernicus Sentinel-2 · 淀边儿生活（AI辅助整理配音）', W * 0.5, H - 105);
+    ctx.restore();
+  }
+
+  window.__initCinema = async (timelineData, satDataUrl) => {
+    if (timelineData) TIMELINE = timelineData;
+    if (satDataUrl) {
+      const img = new Image();
+      img.src = satDataUrl;
+      await img.decode();
+      SAT_IMG = img;
+    }
+    return true;
+  };
+
+  window.renderAt = (sec) => {
+    drawScene(sec);
+    return canvas.toDataURL('image/jpeg', 0.94);
+  };
+
+  drawScene(2.0);
+})();
+</script>
+</body>
+</html>

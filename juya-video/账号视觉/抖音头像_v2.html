@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>淀边儿生活 · 抖音头像 v2 设计方案</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #141414;
+    color: #fff;
+    font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+  }
+  .row { display: flex; gap: 36px; flex-wrap: wrap; }
+
+  .avatar {
+    width: 1024px;
+    height: 1024px;
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  /* ===== 方案 A：雷达淀字（深空蓝黑 + 雷达环 + 淀字 + 朱红定位点） ===== */
+  #av-a {
+    background: radial-gradient(circle at 50% 42%, #132A4A 0%, #0A172B 52%, #040914 100%);
+  }
+  #av-a .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(125,196,255,0.06) 2px, transparent 2px),
+      linear-gradient(90deg, rgba(125,196,255,0.06) 2px, transparent 2px);
+    background-size: 96px 96px;
+  }
+  #av-a .main-char {
+    position: absolute;
+    left: 0; right: 0; top: 185px;
+    text-align: center;
+    font-size: 460px;
+    font-weight: 900;
+    line-height: 1;
+    color: #FFFFFF;
+    text-shadow: 0 24px 56px rgba(0, 0, 0, 0.55);
+  }
+  #av-a .sub-tag {
+    position: absolute;
+    left: 0; right: 0; top: 735px;
+    text-align: center;
+    font-size: 72px;
+    font-weight: 800;
+    letter-spacing: 24px;
+    padding-left: 24px;
+    color: rgba(215, 232, 250, 0.88);
+  }
+
+  /* ===== 方案 B：流光徽标（高铁光轨 + 水波双弧 + 淀边儿） ===== */
+  #av-b {
+    background: radial-gradient(circle at 50% 35%, #162E52 0%, #091527 56%, #040812 100%);
+  }
+  #av-b .brand {
+    position: absolute;
+    left: 0; right: 0; top: 585px;
+    text-align: center;
+    font-size: 196px;
+    font-weight: 900;
+    letter-spacing: 10px;
+    padding-left: 10px;
+    color: #FFFFFF;
+    text-shadow: 0 14px 36px rgba(0,0,0,0.5);
+  }
+  #av-b .sub {
+    position: absolute;
+    left: 0; right: 0; top: 822px;
+    text-align: center;
+    font-size: 48px;
+    font-weight: 700;
+    letter-spacing: 14px;
+    padding-left: 14px;
+    color: #FF8A6B;
+  }
+
+  /* ===== 方案 C：暖白红点（浅暖米白网格 + 墨蓝淀字 + 朱红印章点） ===== */
+  #av-c {
+    background: radial-gradient(circle at 50% 45%, #FCFBF7 0%, #F4EFE4 68%, #EAE3D3 100%);
+  }
+  #av-c .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(18,35,59,0.055) 2px, transparent 2px),
+      linear-gradient(90deg, rgba(18,35,59,0.055) 2px, transparent 2px);
+    background-size: 86px 86px;
+  }
+  #av-c .main-char {
+    position: absolute;
+    left: 0; right: 0; top: 205px;
+    text-align: center;
+    font-size: 455px;
+    font-weight: 900;
+    line-height: 1;
+    color: #12233B;
+  }
+  #av-c .sub-tag {
+    position: absolute;
+    left: 0; right: 0; top: 735px;
+    text-align: center;
+    font-size: 68px;
+    font-weight: 900;
+    letter-spacing: 22px;
+    padding-left: 22px;
+    color: #D94626;
+  }
+
+  /* ===== 圆形多尺寸对比预览板（模拟抖音深色背景） ===== */
+  #preview-v2 {
+    width: 1260px;
+    background: #121212;
+    border: 1px solid #2A2A2A;
+    border-radius: 28px;
+    padding: 46px 52px;
+    display: flex;
+    flex-direction: column;
+    gap: 44px;
+  }
+  .p-title {
+    font-size: 28px;
+    font-weight: 800;
+    color: #EAEAEA;
+    margin-bottom: 20px;
+    letter-spacing: 1px;
+  }
+  .p-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 72px;
+  }
+  .p-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .p-label {
+    font-size: 22px;
+    font-weight: 700;
+    color: #A0A8B4;
+  }
+  .circle-slot {
+    border-radius: 50%;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    border: 2px solid rgba(255,255,255,0.14);
+  }
+  .circle-slot > .scaled {
+    transform-origin: top left;
+  }
+</style>
+</head>
+<body>
+
+<div class="row">
+  <!-- 方案 A：雷达淀字 -->
+  <div id="av-a" class="avatar">
+    <div class="grid"></div>
+    <svg width="1024" height="1024" viewBox="0 0 1024 1024" style="position:absolute;inset:0;">
+      <!-- 外围雷达测绘圆环（避开外圈安全边） -->
+      <circle cx="512" cy="512" r="420" fill="none" stroke="rgba(125,196,255,0.16)" stroke-width="3" />
+      <circle cx="512" cy="512" r="350" fill="none" stroke="rgba(125,196,255,0.12)" stroke-width="2" stroke-dasharray="14 14" />
+      <!-- 朱红-金橙流光轨迹弧 -->
+      <defs>
+        <linearGradient id="arcA" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#3898EC" stop-opacity="0.1" />
+          <stop offset="50%" stop-color="#FF5A36" stop-opacity="0.95" />
+          <stop offset="100%" stop-color="#FFD08A" stop-opacity="1" />
+        </linearGradient>
+      </defs>
+      <path d="M 210 690 Q 512 630 810 685" fill="none" stroke="url(#arcA)" stroke-width="10" stroke-linecap="round" />
+      <!-- 右上朱红坐标定位点（外晕+实心） -->
+      <circle cx="755" cy="255" r="56" fill="rgba(255, 90, 54, 0.24)" />
+      <circle cx="755" cy="255" r="28" fill="#FF5A36" />
+      <circle cx="755" cy="255" r="10" fill="#FFF3E0" />
+    </svg>
+    <div class="main-char">淀</div>
+    <div class="sub-tag">雄安</div>
+  </div>
+
+  <!-- 方案 B：流光徽标 -->
+  <div id="av-b" class="avatar">
+    <svg width="1024" height="1024" viewBox="0 0 1024 1024" style="position:absolute;inset:0;">
+      <circle cx="512" cy="512" r="430" fill="none" stroke="rgba(125,196,255,0.14)" stroke-width="3" />
+      <defs>
+        <linearGradient id="trackB" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#FF5A36" />
+          <stop offset="100%" stop-color="#FFD59E" />
+        </linearGradient>
+      </defs>
+      <!-- 水波双弧（白洋淀抽象水脉） -->
+      <path d="M 210 470 Q 360 400 512 455 T 814 440" fill="none" stroke="rgba(105, 195, 255, 0.45)" stroke-width="16" stroke-linecap="round" />
+      <path d="M 245 520 Q 390 465 530 505 T 790 495" fill="none" stroke="rgba(105, 195, 255, 0.85)" stroke-width="14" stroke-linecap="round" />
+      <!-- 凌空跃起的高铁流光轨迹与定位星 -->
+      <path d="M 225 435 Q 490 250 765 305" fill="none" stroke="url(#trackB)" stroke-width="24" stroke-linecap="round" />
+      <circle cx="765" cy="305" r="48" fill="rgba(255, 110, 64, 0.25)" />
+      <circle cx="765" cy="305" r="24" fill="#FF5A36" />
+      <circle cx="765" cy="305" r="9" fill="#FFFFFF" />
+    </svg>
+    <div class="brand">淀边儿</div>
+    <div class="sub">雄安信息</div>
+  </div>
+
+  <!-- 方案 C：暖白红点 -->
+  <div id="av-c" class="avatar">
+    <div class="grid"></div>
+    <svg width="1024" height="1024" viewBox="0 0 1024 1024" style="position:absolute;inset:0;">
+      <circle cx="512" cy="512" r="415" fill="none" stroke="rgba(18,35,59,0.16)" stroke-width="4" />
+      <path d="M 235 685 Q 512 638 790 685" fill="none" stroke="#1E56A0" stroke-width="10" stroke-linecap="round" opacity="0.82" />
+      <circle cx="755" cy="260" r="42" fill="rgba(217,70,38,0.18)" />
+      <circle cx="755" cy="260" r="25" fill="#D94626" />
+    </svg>
+    <div class="main-char">淀</div>
+    <div class="sub-tag">雄安</div>
+  </div>
+</div>
+
+<!-- 圆形多尺寸对比预览 -->
+<div id="preview-v2">
+  <div>
+    <div class="p-title">主页大图（260px 圆形裁切模拟 · 抖音深色界面）</div>
+    <div class="p-row" data-size="260" data-show-label="1"></div>
+  </div>
+  <div>
+    <div class="p-title">信息流头像（130px）</div>
+    <div class="p-row" data-size="130" data-show-label="0"></div>
+  </div>
+  <div>
+    <div class="p-title">评论区 / 右侧小圆标（72px）</div>
+    <div class="p-row" data-size="72" data-show-label="0"></div>
+  </div>
+</div>
+
+<script>
+  const variants = [
+    { id: 'av-a', title: 'A · 雷达淀字（深空蓝+朱红点）' },
+    { id: 'av-b', title: 'B · 流光徽标（轨+水+淀边儿）' },
+    { id: 'av-c', title: 'C · 暖白红点（浅底高反差）' },
+  ];
+  document.querySelectorAll('.p-row').forEach((row) => {
+    const size = Number(row.dataset.size);
+    const showLabel = row.dataset.showLabel === '1';
+    const scale = size / 1024;
+    for (const v of variants) {
+      const wrap = document.createElement('div');
+      wrap.className = 'p-item';
+      const slot = document.createElement('div');
+      slot.className = 'circle-slot';
+      slot.style.width = size + 'px';
+      slot.style.height = size + 'px';
+
+      const clone = document.getElementById(v.id).cloneNode(true);
+      clone.removeAttribute('id');
+      clone.className = 'avatar scaled';
+      clone.style.transform = `scale(${scale})`;
+      // 保留同级样式规则需要复制原 id 仅做展示? 使用 data-tpl 属性即可，直接再套个 id wrapper 更稳：
+      const inner = document.createElement('div');
+      inner.id = v.id;
+      inner.className = 'avatar scaled';
+      inner.innerHTML = document.getElementById(v.id).innerHTML;
+      inner.style.transform = `scale(${scale})`;
+
+      slot.appendChild(inner);
+      wrap.appendChild(slot);
+      if (showLabel) {
+        const lbl = document.createElement('div');
+        lbl.className = 'p-label';
+        lbl.textContent = v.title;
+        wrap.appendChild(lbl);
+      }
+      row.appendChild(wrap);
+    }
+  });
+</script>
+</body>
+</html>

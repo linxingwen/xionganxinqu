@@ -12,3 +12,5 @@
 ## 目录清单
 
 - `livecanvas/` — 2026-10-02 引入，pilot_001 v3 迭代用（Remotion 工程起点 + Emil Kowalski 系动效方法论；Live Photo 封装部分 macOS-only 未用）。使用记录见《短视频动画技术参考.md》。
+- `video-shotcraft/` — 2026-12-05 引入（Apache-2.0），含镜头配方库（`gallery/`）、剪映草稿导出（`jianying-export/`）、BGM 样音（`assets/audio/bgm/`）与 `workbench/`，可复用。
+- `vibe-motion-skills/` — 2026-12-05 引入（无 LICENSE，已停更），含 17 个动效 Skill 配方；**按商用纪律仅借鉴思路，不直接搬运代码**。

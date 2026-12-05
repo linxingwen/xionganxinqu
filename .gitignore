@@ -32,3 +32,32 @@ juya-video/*/remotion/out/
 /控制台/data/
 /控制台/tsconfig.tsbuildinfo
 /控制台/next-env.d.ts
+
+# OmniVoice 本地语音合成环境与权重缓存（全部隔离在 omnivoice/ 下）
+/omnivoice/.conda/
+/omnivoice/hf_cache/
+/omnivoice/out/
+
+# 本地 API 密钥（严禁入库）
+.env
+**/.env
+
+# 临时日志与本地 Agent 配置
+*.log
+/.agents/
+
+# 内部运营复盘（仅本地留存，不入公开库）
+juya-video/运营数据复盘.md
+
+# 视频线：大体积可重建渲染产物与卫星瓦片缓存
+juya-video/**/out/*.mp4
+juya-video/pilot_*/*.mp4
+juya-video/pilot_*/*.wav
+juya-video/pilot_*/*.mp3
+juya-video/pilot_*/*.png
+juya-video/pilot_*/out/*.png
+juya-video/assets/satellite/tiles/
+juya-video/assets/satellite/wayback/
+juya-video/assets/satellite/newarea_full.png
+juya-video/assets/satellite/baiyangdian.png
+juya-video/assets/satellite/mosaic_*.html

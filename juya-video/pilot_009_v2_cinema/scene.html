@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>K1 快速路到底还拆不拆？（高德实测坐标重制版）</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #040912;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  }
+  canvas {
+    width: 1080px; height: 1920px;
+    max-width: 100vw; max-height: 100vh;
+    object-fit: contain;
+    display: block;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920"></canvas>
+<script>
+(() => {
+  const W = 1080, H = 1920;
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const FONT = "'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif";
+
+  // 居中收拢安全内容带（左侧留足 110px，右侧留足 170px 避让抖音互动栏）
+  const CARD_X = 110;
+  const CARD_W = 800;
+  const CARD_Y = 838;
+  const CARD_H = 562;
+
+  // Web Mercator z=12 瓦片坐标（与 newarea_wide.jpg 严格同一投影）
+  const Z12_N = 4096;
+  const SAT_X0 = 3361, SAT_Y0 = 1560, SAT_TW = 13, SAT_TH = 16;
+  function mercX(lon) { return ((lon + 180) / 360) * Z12_N; }
+  function mercY(lat) {
+    const r = (lat * Math.PI) / 180;
+    return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * Z12_N;
+  }
+
+  let TIMELINE = { duration: 58.0, sentences: [] };
+  let SAT_IMG = null;
+  let GEO = null;
+  let PARSED_COUNTIES = [];
+  let K1_AXIS_M = [];
+  let K1_EAST_M = [];
+
+  // 100% 高德 Web 服务 API 实测并转 WGS-84 的真实锚点（零估算）
+  const PINS = {
+    pijiaying:   { name: '皮家营互通', lon: 116.100175, lat: 39.062407, col: '#FACC15', tag: '荣乌起点' },
+    dongheying:  { name: '东河营村',   lon: 116.123028, lat: 39.050085, col: '#F59E0B', tag: '2019一期·2022注销' },
+    xiongan_sta: { name: '雄安站',     lon: 116.153656, lat: 39.055739, col: '#38BDF8', tag: '高铁枢纽' },
+    zhongshi:    { name: '中试基地',   lon: 116.163548, lat: 39.036063, col: '#FF6B4A', tag: '路南产业园' },
+    guzhuangtou: { name: '孤庄头村',   lon: 116.159042, lat: 39.031846, col: '#FF6B4A', tag: '西侧·一期+二期' },
+    lilin:       { name: '李林庄村',   lon: 116.170428, lat: 39.032699, col: '#FF6B4A', tag: '东侧·支线+二期' },
+    yuanzhuang:  { name: '袁庄村',     lon: 116.176517, lat: 39.027562, col: '#38BDF8', tag: 'E5/N27支线' },
+    zanwang:     { name: '昝王庄村',   lon: 116.192262, lat: 39.027512, col: '#38BDF8', tag: 'E5/N27支线' },
+    zannan:      { name: '昝南/昝西',  lon: 116.194600, lat: 39.049800, col: '#94A3B8', tag: '昝岗东扩村' },
+  };
+  for (const k of Object.keys(PINS)) {
+    PINS[k].mx = mercX(PINS[k].lon);
+    PINS[k].my = mercY(PINS[k].lat);
+  }
+
+  // 中试基地（二期）路南示意框（锚定实测中试基地 [116.1635, 39.0361] 及四至“北至K1快速路”）
+  const ZONE_SOUTH = [
+    [116.1560, 39.0392],
+    [116.1755, 39.0385],
+    [116.1750, 39.0308],
+    [116.1558, 39.0312],
+  ].map(([lo, la]) => [mercX(lo), mercY(la)]);
+
+  function prepareGeo(geoData) {
+    GEO = geoData;
+    PARSED_COUNTIES = [];
+    if (!GEO || !GEO.counties) return;
+    for (const id of ['rongcheng', 'xiongxian', 'anxin']) {
+      const c = GEO.counties[id];
+      if (!c) continue;
+      const rings = [];
+      for (const poly of c.polygons) {
+        for (const ring of poly) {
+          rings.push({ mpts: ring.map(([lo, la]) => [mercX(lo), mercY(la)]) });
+        }
+      }
+      PARSED_COUNTIES.push({
+        id,
+        name: c.name,
+        color: c.color,
+        areaKm2: c.areaKm2,
+        centroidM: [mercX(c.centroid[0]), mercY(c.centroid[1])],
+        rings,
+      });
+    }
+  }
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function easeInOut(t) { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); }
+  function easeOut(t) { t = clamp(t, 0, 1); return 1 - Math.pow(1 - t, 3); }
+
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function projM(mx, my, cam) {
+    return {
+      x: W * 0.5 + (mx - cam.mx) * cam.tilePx,
+      y: cam.cy + (my - cam.my) * cam.tilePx,
+    };
+  }
+
+  // 6 幕运镜中心与缩放层级（均保证主视窗 140..838 精准居于真实卫星图之上）
+  const VIEW_ALL       = [mercX(116.110), mercY(39.030), 158];
+  const VIEW_PHASE1    = [mercX(116.134), mercY(39.048), 310];
+  const VIEW_AXIS      = [mercX(116.162), mercY(39.040), 340];
+  const VIEW_EXPANSION = [mercX(116.172), mercY(39.035), 355];
+  const VIEW_SETTLE    = [mercX(116.169), mercY(39.036), 315];
+  const VIEW_END       = [mercX(116.152), mercY(39.040), 235];
+
+  function getCamera(sec) {
+    const s = TIMELINE.sentences;
+    if (!s || s.length < 6) {
+      return { mx: VIEW_ALL[0], my: VIEW_ALL[1], tilePx: VIEW_ALL[2], cy: H * 0.265, lon: 116.110, lat: 39.030 };
+    }
+    const endT = TIMELINE.duration + 0.35;
+    const keys = [
+      [0.0,           ...VIEW_ALL,       0.265],
+      [s[1].a - 0.15, ...VIEW_ALL,       0.265],
+      [s[1].a + 0.9,  ...VIEW_PHASE1,    0.268], // 推进到皮家营—东河营—孤庄头真实斜线
+      [s[2].a - 0.15, ...VIEW_PHASE1,    0.268],
+      [s[2].a + 0.9,  ...VIEW_AXIS,      0.268], // 聚焦 K1 东段起跑线
+      [s[3].a - 0.15, ...VIEW_AXIS,      0.268],
+      [s[3].a + 0.9,  ...VIEW_EXPANSION, 0.268], // 推近支线与路南中试基地/孤庄头西/李林庄东
+      [s[4].a - 0.15, ...VIEW_EXPANSION, 0.268],
+      [s[4].a + 0.8,  ...VIEW_SETTLE,    0.268], // 2026-09 双批复核销定格
+      [s[5].a - 0.15, ...VIEW_SETTLE,    0.268],
+      [s[5].a + 1.0,  ...VIEW_END,       0.262], // 拉高看清全局对比
+      [endT,          ...VIEW_END,       0.262],
+    ];
+    for (let i = 0; i < keys.length - 1; i++) {
+      const k0 = keys[i], k1 = keys[i + 1];
+      if (sec <= k1[0]) {
+        const u = easeInOut((sec - k0[0]) / Math.max(0.001, k1[0] - k0[0]));
+        const mx = lerp(k0[1], k1[1], u);
+        const my = lerp(k0[2], k1[2], u);
+        const tilePx = Math.exp(lerp(Math.log(k0[3]), Math.log(k1[3]), u));
+        const cy = H * lerp(k0[4], k1[4], u);
+        const lon = (mx / Z12_N) * 360 - 180;
+        const n = Math.PI - (2 * Math.PI * my) / Z12_N;
+        const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+        return { mx, my, tilePx, cy, lon, lat };
+      }
+    }
+    return { mx: VIEW_END[0], my: VIEW_END[1], tilePx: VIEW_END[2], cy: H * 0.262, lon: 116.152, lat: 39.040 };
+  }
+
+  function getSubtitleSlice(sec) {
+    const sents = TIMELINE.sentences || [];
+    const sent = sents.find((s) => sec >= s.a && sec <= s.b + 0.14);
+    if (!sent) return '';
+    const cleanText = sent.text;
+    const rawParts = cleanText
+      .split(/(?<=[，。！？：；]|——)/)
+      .map((p) => p.replace(/[，。！？：；]+$|——$/g, '').trim())
+      .filter(Boolean);
+    const parts = [];
+    for (const p of rawParts) {
+      if (parts.length > 0 && parts[parts.length - 1].length <= 6 && parts[parts.length - 1].length + p.length <= 15) {
+        parts[parts.length - 1] += '，' + p;
+      } else {
+        parts.push(p);
+      }
+    }
+    const totalChars = parts.reduce((a, b) => a + b.length, 0) || 1;
+    const dur = Math.max(sent.b - sent.a, 0.4);
+    let cursor = sent.a;
+    for (const part of parts) {
+      const segDur = dur * (part.length / totalChars);
+      if (sec <= cursor + segDur + 0.05) return part;
+      cursor += segDur;
+    }
+    return parts[parts.length - 1] || '';
+  }
+
+  function drawGlassCard(x, y, w, h, accentColor, bgAlpha = 0.91) {
+    ctx.save();
+    roundRectPath(x, y, w, h, 14);
+    ctx.fillStyle = `rgba(7, 15, 29, ${bgAlpha})`;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = accentColor;
+    roundRectPath(x, y, w, 5, 3);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function getActIndex(sec, s) {
+    if (!s || !s.length) return 0;
+    for (let i = s.length - 1; i >= 1; i--) {
+      if (sec >= s[i].a - 0.10) return i;
+    }
+    return 0;
+  }
+
+  function drawOfficialBoundaries(sec, cam, s) {
+    if (!PARSED_COUNTIES.length) return;
+    const curAct = getActIndex(sec, s);
+
+    for (const c of PARSED_COUNTIES) {
+      const isXX = c.id === 'xiongxian';
+      const active = isXX ? 0.92 : (curAct === 0 || curAct === 5 ? 0.42 : 0.22);
+      const fillAlpha = isXX ? 0.12 : 0.03;
+      const lineW = isXX ? 4.2 : 2.0;
+
+      ctx.save();
+      ctx.globalAlpha = fillAlpha;
+      ctx.fillStyle = c.color;
+      for (const ring of c.rings) {
+        ctx.beginPath();
+        ring.mpts.forEach(([mx, my], i) => {
+          const p = projM(mx, my, cam);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = active;
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = lineW;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.shadowColor = c.color;
+      ctx.shadowBlur = isXX ? 10 : 4;
+      for (const ring of c.rings) {
+        ctx.beginPath();
+        ring.mpts.forEach(([mx, my], i) => {
+          const p = projM(mx, my, cam);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (curAct === 0 && (c.id === 'xiongxian' || c.id === 'rongcheng')) {
+        const cp = c.id === 'xiongxian'
+          ? projM(mercX(116.175), mercY(39.105), cam)
+          : projM(mercX(115.895), mercY(39.060), cam);
+        if (cp.y > 165 && cp.y < 800 && cp.x > 110 && cp.x < 940) {
+          ctx.save();
+          ctx.globalAlpha = active;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const label = c.id === 'xiongxian' ? '雄县 · 档案核查区' : c.name;
+          ctx.font = `800 20px ${FONT}`;
+          const tw = ctx.measureText(label).width;
+          ctx.fillStyle = 'rgba(5, 11, 22, 0.88)';
+          roundRectPath(cp.x - tw * 0.5 - 12, cp.y - 16, tw + 24, 32, 8);
+          ctx.fill();
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText(label, cp.x, cp.y);
+          ctx.restore();
+        }
+      }
+    }
+  }
+
+  function drawPin(pin, cam, sec, offsetDx = 0, offsetDy = -38, align = 'center', customTag = null, customCol = null) {
+    const p = projM(pin.mx, pin.my, cam);
+    if (p.y < 155 || p.y > 820) return;
+    const col = customCol || pin.col;
+    const tag = customTag !== undefined ? customTag : pin.tag;
+    const pulse = (sec * 1.35) % 1;
+
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.2;
+    ctx.globalAlpha = (1 - pulse) * 0.72;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 10 + pulse * 24, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = col;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3.0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    const lx = clamp(p.x + offsetDx, 90, W - 90);
+    const ly = clamp(p.y + offsetDy, 185, 800);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(lx, ly);
+    ctx.stroke();
+
+    const text = tag ? `${pin.name} · ${tag}` : pin.name;
+    ctx.font = `800 19px ${FONT}`;
+    const tw = ctx.measureText(text).width;
+    const boxW = tw + 20;
+    let bx = align === 'left' ? lx : align === 'right' ? lx - boxW : lx - boxW * 0.5;
+    bx = clamp(bx, 64, W - 110 - boxW);
+    const by = ly - 17;
+    ctx.fillStyle = 'rgba(5, 11, 22, 0.93)';
+    roundRectPath(bx, by, boxW, 34, 8);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + boxW * 0.5, by + 17);
+    ctx.restore();
+  }
+
+  function drawPolyline(pts, cam, color, width, glow = 12, dashed = false) {
+    if (!pts.length) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (dashed) ctx.setLineDash([12, 8]);
+    ctx.shadowColor = color;
+    ctx.shadowBlur = glow;
+    ctx.beginPath();
+    pts.forEach(([mx, my], i) => {
+      const p = projM(mx, my, cam);
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawZonePolygon(pts, cam, fillCol, strokeCol) {
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach(([mx, my], i) => {
+      const p = projM(mx, my, cam);
+      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = fillCol;
+    ctx.fill();
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 2.8;
+    ctx.setLineDash([8, 5]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSpreadArrows(cam, sec) {
+    // 第 3 幕：从 K1 东段向东（接支线）、向南（铺园区）辐射起跑线方向箭标
+    const origin = projM(mercX(116.155682), mercY(39.038725), cam);
+    const eastEnd = projM(mercX(116.192), mercY(39.043), cam);
+    const southEnd = projM(mercX(116.150), mercY(39.021), cam);
+    const pulse = 0.65 + 0.35 * Math.sin(sec * 5);
+
+    const drawArrow = (p0, p1, col, label, ldx, ldy) => {
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p1.x - 15 * Math.cos(ang - 0.45), p1.y - 15 * Math.sin(ang - 0.45));
+      ctx.lineTo(p1.x - 15 * Math.cos(ang + 0.45), p1.y - 15 * Math.sin(ang + 0.45));
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = `800 18px ${FONT}`;
+      const tw = ctx.measureText(label).width;
+      const bx = clamp(p1.x + ldx, 70, W - 130 - tw - 18);
+      const by = clamp(p1.y + ldy, 175, 790);
+      ctx.fillStyle = 'rgba(5, 11, 22, 0.92)';
+      roundRectPath(bx, by, tw + 18, 30, 7);
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + (tw + 18) * 0.5, by + 15);
+      ctx.restore();
+    };
+    drawArrow(origin, eastEnd, '#38BDF8', '向东：接 E5/N27 支线', -65, -42);
+    drawArrow(origin, southEnd, '#FF6B4A', '向南：铺中试基地二期', -95, 10);
+  }
+
+  function drawMapOverlays(sec, cam, s) {
+    const curAct = getActIndex(sec, s);
+
+    // 高德实测 50 点 K1 / 涞河谷快速路斜线（全片主轴）
+    const k1Col = curAct === 2 ? '#2DD4BF' : curAct === 4 ? '#34D399' : '#FACC15';
+    drawPolyline(K1_AXIS_M, cam, 'rgba(250, 204, 21, 0.25)', 14, 0);
+    drawPolyline(K1_AXIS_M, cam, k1Col, curAct === 2 ? 6.5 : 5.0, 12);
+
+    // K1 线路固定图例条（左上安全空区，彻底杜绝遮挡任何村落标注）
+    {
+      const lbl = curAct === 2 ? 'K1 快速路 · 昝岗扩地起跑线' : 'K1 快速路（实景：涞河谷快速路）';
+      const lx = CARD_X;
+      const ly = curAct === 0 ? 226 : 168;
+      ctx.save();
+      ctx.font = `800 19px ${FONT}`;
+      const tw = ctx.measureText(lbl).width;
+      const bw = tw + 58;
+      ctx.fillStyle = 'rgba(5, 11, 22, 0.90)';
+      roundRectPath(lx, ly, bw, 36, 9);
+      ctx.fill();
+      ctx.strokeStyle = k1Col;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.strokeStyle = k1Col;
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(lx + 14, ly + 18);
+      ctx.lineTo(lx + 42, ly + 18);
+      ctx.stroke();
+      ctx.fillStyle = curAct === 2 ? '#5EEAD4' : curAct === 4 ? '#A7F3D0' : '#FEF08A';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, lx + 50, ly + 18);
+      ctx.restore();
+    }
+
+    if (curAct === 0) {
+      drawPin(PINS.pijiaying, cam, sec, -18, -40, 'right', null);
+      drawPin(PINS.xiongan_sta, cam, sec, 20, -34, 'left', null);
+      drawPin(PINS.guzhuangtou, cam, sec, -12, 42, 'right', 'K1南端', '#F59E0B');
+    } else if (curAct === 1) {
+      drawPin(PINS.pijiaying, cam, sec, 10, -48, 'left', null);
+      drawPin(PINS.dongheying, cam, sec, -18, 46, 'right', null);
+      drawPin(PINS.xiongan_sta, cam, sec, 18, -36, 'left', null);
+      drawPin(PINS.guzhuangtou, cam, sec, 16, 42, 'left', '2019一期·2022注销', '#F59E0B');
+    } else if (curAct === 2) {
+      drawSpreadArrows(cam, sec);
+      drawPin(PINS.xiongan_sta, cam, sec, 16, -42, 'left', null);
+      drawPin(PINS.guzhuangtou, cam, sec, -22, 24, 'right', '西侧·北至K1', '#2DD4BF');
+      drawPin(PINS.lilin, cam, sec, 24, 34, 'left', '东侧·支线起点', '#2DD4BF');
+    } else if (curAct === 3) {
+      const loc = sec - s[3].a;
+      drawPolyline(K1_EAST_M, cam, '#38BDF8', 4.8, 10);
+      if (loc < 6.0) {
+        // 前半句：支线5村（李林庄高亮红点，其余4村农田为主）
+        drawPin(PINS.lilin, cam, sec, -22, -46, 'right', '支线+0.40公顷建设用地', '#FF6B4A');
+        drawPin(PINS.yuanzhuang, cam, sec, -16, 44, 'right', '农用地', '#38BDF8');
+        drawPin(PINS.zanwang, cam, sec, 16, 36, 'left', '农用地', '#38BDF8');
+        drawPin(PINS.zannan, cam, sec, 12, -40, 'left', '农田为主', '#38BDF8');
+      } else {
+        // 后半句：路南中试基地二期 + 孤庄头(西) + 李林庄(东)
+        drawZonePolygon(ZONE_SOUTH, cam, 'rgba(224, 79, 51, 0.28)', '#FF6B4A');
+        drawPin(PINS.zhongshi, cam, sec, 18, -42, 'left', '路南产业园', '#FF6B4A');
+        drawPin(PINS.guzhuangtou, cam, sec, -18, 44, 'right', '西侧·含宅基地', '#FF6B4A');
+        drawPin(PINS.lilin, cam, sec, 20, 34, 'left', '东侧·含宅基地', '#FF6B4A');
+        drawPin(PINS.zannan, cam, sec, 12, -40, 'left', '小四方/刘神堂等', '#38BDF8');
+      }
+    } else if (curAct === 4) {
+      drawPolyline(K1_EAST_M, cam, '#34D399', 4.5, 10);
+      drawZonePolygon(ZONE_SOUTH, cam, 'rgba(52, 211, 153, 0.22)', '#34D399');
+      drawPin(PINS.zhongshi, cam, sec, 18, -46, 'left', '011号已核销', '#34D399');
+      drawPin(PINS.guzhuangtou, cam, sec, -18, 42, 'right', '权属注销', '#34D399');
+      drawPin(PINS.lilin, cam, sec, 22, 6, 'left', '011+034号核销', '#34D399');
+      drawPin(PINS.zanwang, cam, sec, 14, 52, 'left', '034号已核销', '#34D399');
+    } else if (curAct === 5) {
+      drawPolyline(K1_EAST_M, cam, '#38BDF8', 4.2, 8);
+      drawZonePolygon(ZONE_SOUTH, cam, 'rgba(224, 79, 51, 0.24)', '#FF6B4A');
+      drawPin(PINS.xiongan_sta, cam, sec, 18, -36, 'left', null);
+      drawPin(PINS.zhongshi, cam, sec, -18, 38, 'right', '路南产业园·动房子', '#FF6B4A');
+      drawPin(PINS.zanwang, cam, sec, 16, 40, 'left', '外延支线·多占农田', '#38BDF8');
+    }
+  }
+
+  function actAlpha(sec, a0, a1, instantIn = false) {
+    const fin = instantIn ? 1.0 : easeOut((sec - (a0 - 0.10)) / 0.24);
+    const fout = a1 != null ? (sec > a1 - 0.10 ? 1 - easeInOut((sec - (a1 - 0.10)) / 0.20) : 1) : 1;
+    return clamp(fin * fout, 0, 1);
+  }
+
+  function drawActs(sec, s) {
+    ctx.save();
+    const X0 = CARD_X, Y0 = CARD_Y, W0 = CARD_W, H0 = CARD_H;
+    const IN_X = X0 + 30;
+    const IN_W = W0 - 60;
+    const HALF_W = (IN_W - 22) / 2;
+    const RIGHT_X = IN_X + HALF_W + 22;
+
+    // --- 幕 0 (S0): 0.0秒亮屏 · 近四年 K1 主线新增征地 = 0 条 ---
+    if (sec < s[1].a + 0.12) {
+      ctx.globalAlpha = actAlpha(sec, 0.0, s[1].a, true);
+
+      const chips = [
+        { txt: '💬 “K1 附近还拆不拆？”', x: X0, y: 172, c: '#E04F33' },
+        { txt: '📁 雄县 2,280 条库 · 关联原文 6 份', x: X0 + 304, y: 172, c: '#38BDF8' },
+      ];
+      chips.forEach((ch) => {
+        ctx.font = `800 20px ${FONT}`;
+        const tw = ctx.measureText(ch.txt).width;
+        ctx.fillStyle = 'rgba(6, 13, 26, 0.90)';
+        roundRectPath(ch.x, ch.y, tw + 24, 40, 20); ctx.fill();
+        ctx.strokeStyle = ch.c; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(ch.txt, ch.x + 12, ch.y + 20);
+      });
+
+      drawGlassCard(X0, Y0, W0, H0, '#E04F33');
+      ctx.textAlign = 'left';
+      ctx.font = `800 22px ${FONT}`; ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('ARCHIVE CHECK  ·  雄县 2022–2026 征地档案实查', IN_X, Y0 + 48);
+
+      ctx.font = `900 64px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('K1 快速路还拆不拆？', IN_X, Y0 + 122);
+
+      drawGlassCard(IN_X, Y0 + 166, IN_W, 186, '#38BDF8', 0.62);
+      ctx.font = `700 22px ${FONT}`; ctx.fillStyle = '#94A3B8';
+      ctx.fillText('2022–2026 雄县官网 · 项目名为“K1快速路”的新增征地公告', IN_X + 24, Y0 + 210);
+      ctx.font = `900 84px ${FONT}`; ctx.fillStyle = '#38BDF8';
+      ctx.fillText('0 条', IN_X + 24, Y0 + 300);
+      ctx.font = `700 22px ${FONT}`; ctx.fillStyle = '#E2E8F0';
+      ctx.fillText('仅关联 6 份原始文件 · 均已对齐高德实测坐标', IN_X + 220, Y0 + 298, IN_W - 244);
+
+      ctx.fillStyle = 'rgba(224,79,51,0.14)';
+      roundRectPath(IN_X, Y0 + 378, IN_W, 146, 12); ctx.fill();
+      ctx.strokeStyle = 'rgba(224,79,51,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.font = `800 26px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('主线早没新征地了，为什么公告里总见“K1”？', IN_X + 24, Y0 + 432);
+      ctx.font = `600 21px ${FONT}`; ctx.fillStyle = '#FCA5A5';
+      ctx.fillText('沿皮家营—雄安站南—昝岗一线，看清真正在动土的地块', IN_X + 24, Y0 + 484);
+    }
+
+    // --- 幕 1 (S1): 实测路线 + 2019 一期与 2022 权属注销 ---
+    if (sec >= s[1].a - 0.12 && sec < s[2].a + 0.12) {
+      const loc = sec - s[1].a;
+      ctx.globalAlpha = actAlpha(sec, s[1].a, s[2].a);
+      drawGlassCard(X0, Y0, W0, H0, '#F59E0B');
+      ctx.textAlign = 'left';
+      ctx.font = `800 22px ${FONT}`; ctx.fillStyle = '#FBBF24';
+      ctx.fillText('FILE 01  ·  实景路名与 2019 一期历史底账', IN_X, Y0 + 48);
+      ctx.font = `900 42px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('K1 实景即“涞河谷快速路”斜线', IN_X, Y0 + 110);
+
+      drawGlassCard(IN_X, Y0 + 150, IN_W, 142, '#F59E0B', 0.58);
+      ctx.font = `700 20px ${FONT}`; ctx.fillStyle = '#FDE68A';
+      ctx.fillText('2022-03-09《雄县4个乡镇10个村不动产权属证书注销公告》', IN_X + 22, Y0 + 190, IN_W - 44);
+      ctx.font = `800 27px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('2019年第26批次 · 冀政雄安转征函〔2019〕036号', IN_X + 22, Y0 + 236);
+      ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('走向：荣乌皮家营互通 → 沿新盖房分洪道斜向东南 → 雄安站南侧', IN_X + 22, Y0 + 272);
+
+      const reveal = clamp(easeOut((loc - 0.8) / 0.7), 0.25, 1);
+      ctx.globalAlpha = actAlpha(sec, s[1].a, s[2].a) * reveal;
+
+      drawGlassCard(IN_X, Y0 + 318, HALF_W, 210, '#F59E0B', 0.55);
+      ctx.font = `700 21px ${FONT}`; ctx.fillStyle = '#FBBF24';
+      ctx.fillText('大营镇 · 快速路西段', IN_X + 22, Y0 + 358);
+      ctx.font = `900 42px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('东河营村', IN_X + 22, Y0 + 416);
+      ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('2019 一期征地已落实', IN_X + 22, Y0 + 468);
+      ctx.fillText('2022.03 权属证书注销', IN_X + 22, Y0 + 498);
+
+      drawGlassCard(RIGHT_X, Y0 + 318, HALF_W, 210, '#F59E0B', 0.55);
+      ctx.font = `700 21px ${FONT}`; ctx.fillStyle = '#FBBF24';
+      ctx.fillText('昝岗镇 · 快速路东端', RIGHT_X + 22, Y0 + 358);
+      ctx.font = `900 42px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('孤庄头村', RIGHT_X + 22, Y0 + 416);
+      ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('2019 一期征地已落实', RIGHT_X + 22, Y0 + 468);
+      ctx.fillText('四年前证书已收回作废', RIGHT_X + 22, Y0 + 498);
+    }
+
+    // --- 幕 2 (S2): 角色转换 · 昝岗往东、往南扩地的起跑线 ---
+    if (sec >= s[2].a - 0.12 && sec < s[3].a + 0.12) {
+      ctx.globalAlpha = actAlpha(sec, s[2].a, s[3].a);
+      drawGlassCard(X0, Y0, W0, H0, '#2DD4BF');
+      ctx.textAlign = 'left';
+      ctx.font = `800 22px ${FONT}`; ctx.fillStyle = '#5EEAD4';
+      ctx.fillText('FILE 02–05  ·  角色转换：从“已建快速路”到“扩地起跑线”', IN_X, Y0 + 48);
+      ctx.font = `900 42px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('这两年的“K1”，其实指这个方向', IN_X, Y0 + 110);
+
+      drawGlassCard(IN_X, Y0 + 150, IN_W, 230, '#2DD4BF', 0.62);
+      ctx.font = `700 20px ${FONT}`; ctx.fillStyle = '#5EEAD4';
+      ctx.fillText('2024-04 雄县〔2024〕第127号（孤庄头村）四至原文：', IN_X + 22, Y0 + 190);
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.14)';
+      roundRectPath(IN_X + 22, Y0 + 218, IN_W - 44, 92, 10); ctx.fill();
+      ctx.font = `900 30px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('“东至昝岗片区、西至李林庄村、', IN_X + 40, Y0 + 254);
+      ctx.fillStyle = '#5EEAD4';
+      ctx.fillText('北至 K1 快速路”', IN_X + 40, Y0 + 292);
+      ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('—— 项目本身不是修 K1，而是 K1 路南的《中试基地（二期）》', IN_X + 22, Y0 + 344);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      roundRectPath(IN_X, Y0 + 404, IN_W, 124, 12); ctx.fill();
+      ctx.font = `800 24px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('以这条通车斜线为边界，实际动土分为两路：', IN_X + 22, Y0 + 446);
+      ctx.font = `700 21px ${FONT}`; ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('① 向东修支线：2023.11 批 12.43 公顷   ② 向南盖园区：2024.04 批 39.06 公顷', IN_X + 22, Y0 + 490, IN_W - 44);
+    }
+
+    // --- 幕 3 (S3): 支线12.43公顷 vs 园区39.06公顷（精确村位+数据对比） ---
+    if (sec >= s[3].a - 0.12 && sec < s[4].a + 0.12) {
+      const loc = sec - s[3].a;
+      ctx.globalAlpha = actAlpha(sec, s[3].a, s[4].a);
+      drawGlassCard(X0, Y0, W0, H0, '#FF6B4A');
+      ctx.textAlign = 'left';
+      ctx.font = `800 22px ${FONT}`; ctx.fillStyle = '#FF8A6B';
+      ctx.fillText('FILE 03–05  ·  面积 · 村位 · 宅基地条款全量对照', IN_X, Y0 + 48);
+      ctx.font = `900 40px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('同样挂着“K1”，两笔用地分量大不同', IN_X, Y0 + 106);
+
+      // 左栏：支线
+      drawGlassCard(IN_X, Y0 + 148, HALF_W, 384, '#38BDF8', 0.60);
+      ctx.font = `700 18px monospace`; ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('2023-11-20 · 〔2023〕186–190号', IN_X + 18, Y0 + 186);
+      ctx.font = `800 24px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('昝岗E5 / N27(E5-K1)支线', IN_X + 18, Y0 + 226);
+      ctx.font = `900 58px ${FONT}`; ctx.fillStyle = '#38BDF8';
+      ctx.fillText('12.43 公顷', IN_X + 18, Y0 + 296);
+      ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('约 186.5 亩 · 涉及 5 个村', IN_X + 18, Y0 + 346);
+      ctx.fillStyle = 'rgba(56,189,248,0.12)';
+      roundRectPath(IN_X + 18, Y0 + 372, HALF_W - 36, 138, 8); ctx.fill();
+      ctx.font = `600 19px ${FONT}`; ctx.fillStyle = '#E2E8F0';
+      ctx.fillText('• 袁庄/昝王庄/昝南/昝西：全农田', IN_X + 30, Y0 + 404);
+      ctx.fillText('• 李林庄 2.84公顷（含0.40建设用地）', IN_X + 30, Y0 + 438);
+      ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('  → 仅李林庄碰及宅基地条款', IN_X + 30, Y0 + 474);
+
+      // 右栏：中试基地二期
+      const rReveal = clamp(easeOut((loc - 5.2) / 0.8), 0.30, 1);
+      ctx.globalAlpha = actAlpha(sec, s[3].a, s[4].a) * rReveal;
+      drawGlassCard(RIGHT_X, Y0 + 148, HALF_W, 384, '#E04F33', 0.62);
+      ctx.font = `700 18px monospace`; ctx.fillStyle = '#FCA5A5';
+      ctx.fillText('2024-04-20 · 〔2024〕123–127号', RIGHT_X + 18, Y0 + 186);
+      ctx.font = `800 24px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('中试基地（二期）· 路南连片', RIGHT_X + 18, Y0 + 226);
+      ctx.font = `900 58px ${FONT}`; ctx.fillStyle = '#FF6B4A';
+      ctx.fillText('39.06 公顷', RIGHT_X + 18, Y0 + 296);
+      ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('约 585.9 亩 · 涉及 5 个村', RIGHT_X + 18, Y0 + 346);
+      ctx.fillStyle = 'rgba(224,79,51,0.16)';
+      roundRectPath(RIGHT_X + 18, Y0 + 372, HALF_W - 36, 138, 8); ctx.fill();
+      ctx.font = `600 19px ${FONT}`; ctx.fillStyle = '#F8FAFC';
+      ctx.fillText('• 李林庄(东) 25.68公顷（建设5.13）', RIGHT_X + 30, Y0 + 404);
+      ctx.fillText('• 孤庄头(西) 10.28公顷（建设1.30）', RIGHT_X + 30, Y0 + 438);
+      ctx.fillStyle = '#FCA5A5';
+      ctx.fillText('  → 两村直接连着房子进场安置', RIGHT_X + 30, Y0 + 474);
+    }
+
+    // --- 幕 4 (S4): 2026-09-05 〔2026〕61号双批复同时核销 ---
+    if (sec >= s[4].a - 0.12 && sec < s[5].a + 0.12) {
+      ctx.globalAlpha = actAlpha(sec, s[4].a, s[5].a);
+      drawGlassCard(X0, Y0, W0, H0, '#34D399');
+      ctx.textAlign = 'left';
+      ctx.font = `800 22px ${FONT}`; ctx.fillStyle = '#6EE7B7';
+      ctx.fillText('FILE 06  ·  2026-09-05 雄县最新权属核销档案', IN_X, Y0 + 48);
+      ctx.font = `900 42px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('同一份公告，把这两笔全部结了账', IN_X, Y0 + 110);
+
+      ctx.fillStyle = 'rgba(52, 211, 153, 0.14)';
+      roundRectPath(IN_X, Y0 + 150, IN_W, 64, 10); ctx.fill();
+      ctx.font = `800 20px ${FONT}`; ctx.fillStyle = '#A7F3D0';
+      ctx.fillText('2026-09-05 〔2026〕61号《雄县关于注销32个批次已批复土地权属证书的公告》', IN_X + 18, Y0 + 188, IN_W - 36);
+
+      const rows = [
+        {
+          no: '第 10 项',
+          doc: '〔2025〕011号',
+          proj: '中试基地（二期）项目',
+          vill: '李林庄 · 小四方 · 刘神堂 · 孤庄头 · 昝南',
+        },
+        {
+          no: '第 24 项',
+          doc: '〔2025〕034号',
+          proj: '昝岗E5（N11-N27）N27(E5-K1)道路工程',
+          vill: '袁庄 · 昝王庄 · 李林庄 · 昝西 · 昝南',
+        },
+      ];
+      rows.forEach((r, idx) => {
+        const y = Y0 + 236 + idx * 148;
+        drawGlassCard(IN_X, y, IN_W, 130, '#34D399', 0.56);
+        ctx.font = `800 21px monospace`; ctx.fillStyle = '#6EE7B7';
+        ctx.fillText(`${r.no}  ·  冀政雄安转征函${r.doc}`, IN_X + 22, y + 36);
+        ctx.font = `800 27px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(r.proj, IN_X + 22, y + 76);
+        ctx.textAlign = 'right';
+        ctx.font = `700 19px ${FONT}`; ctx.fillStyle = '#A7F3D0';
+        ctx.fillText('✓ 已签约 · 权属注销', IN_X + IN_W - 22, y + 36);
+        ctx.textAlign = 'left';
+        ctx.font = `600 19px ${FONT}`; ctx.fillStyle = '#CBD5E1';
+        ctx.fillText(`涉村：${r.vill}`, IN_X + 22, y + 112);
+      });
+    }
+
+    // --- 幕 5 (S5): 纯大白话收尾判断（无任何生造词与关注口令） ---
+    if (sec >= s[5].a - 0.12) {
+      ctx.globalAlpha = actAlpha(sec, s[5].a, null);
+      drawGlassCard(X0, Y0, W0, H0, '#E04F33');
+      ctx.textAlign = 'left';
+      ctx.font = `800 22px ${FONT}`; ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('FIELD RULE  ·  怎么分辨村里听到的工程名', IN_X, Y0 + 48);
+      ctx.font = `900 42px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('只占农田还是动房子，看这两类', IN_X, Y0 + 110);
+
+      drawGlassCard(IN_X, Y0 + 154, HALF_W, 240, '#38BDF8', 0.56);
+      ctx.font = `800 23px ${FONT}`; ctx.fillStyle = '#7DD3FC';
+      ctx.fillText('公告项目名 · 单修路', IN_X + 24, Y0 + 198);
+      ctx.font = `900 38px ${FONT}`; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('多半只占村外地', IN_X + 24, Y0 + 258);
+      ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('顺着村边、农田走线为主', IN_X + 24, Y0 + 316);
+      ctx.fillText('极少局部擦到村边少量宅基', IN_X + 24, Y0 + 348);
+
+      drawGlassCard(RIGHT_X, Y0 + 154, HALF_W, 240, '#E04F33', 0.58);
+      ctx.font = `800 23px ${FONT}`; ctx.fillStyle = '#FCA5A5';
+      ctx.fillText('公告项目名 · 产业园', RIGHT_X + 24, Y0 + 198);
+      ctx.font = `900 38px ${FONT}`; ctx.fillStyle = '#FF6B4A';
+      ctx.fillText('连片才真动房子', RIGHT_X + 24, Y0 + 258);
+      ctx.font = `600 20px ${FONT}`; ctx.fillStyle = '#CBD5E1';
+      ctx.fillText('紧挨路南整块连片落地', RIGHT_X + 24, Y0 + 316);
+      ctx.fillText('公告直接写明安置房与腾退奖', RIGHT_X + 24, Y0 + 348);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      roundRectPath(IN_X, Y0 + 418, IN_W, 110, 12); ctx.fill();
+      ctx.strokeStyle = 'rgba(148,163,184,0.35)'; ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.font = `800 25px ${FONT}`; ctx.fillStyle = '#F8FAFC';
+      ctx.fillText('听见“K1 附近动土”时，先问清是修路还是建园', IN_X + 24, Y0 + 458);
+      ctx.font = `600 19px ${FONT}`; ctx.fillStyle = '#94A3B8';
+      ctx.fillText('本文事实核自雄县政府网（xiongxian.gov.cn）· 路网坐标经高德接口实测对齐', IN_X + 24, Y0 + 498);
+    }
+
+    ctx.restore();
+  }
+
+  function drawSubtitlesAndFooter(sec) {
+    // 底部渐暗：保证字幕底边距底 >= 400px（字幕框 1424..1500，距底 1920 足足 420px）
+    const bGrad = ctx.createLinearGradient(0, 1380, 0, H);
+    bGrad.addColorStop(0.0, 'rgba(4, 9, 18, 0.0)');
+    bGrad.addColorStop(0.25, 'rgba(4, 9, 18, 0.72)');
+    bGrad.addColorStop(1.0, 'rgba(4, 9, 18, 0.94)');
+    ctx.fillStyle = bGrad;
+    ctx.fillRect(0, 1380, W, H - 1380);
+
+    const sub = getSubtitleSlice(sec);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (sub) {
+      ctx.font = `800 38px ${FONT}`;
+      const padX = 28;
+      const tw = ctx.measureText(sub).width;
+      const boxW = Math.min(820, tw + padX * 2);
+      const subY = 1426;
+      const subH = 74;
+      ctx.fillStyle = 'rgba(5, 11, 22, 0.90)';
+      roundRectPath(W * 0.5 - boxW * 0.5 - 24, subY, boxW, subH, 14);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.30)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(sub, W * 0.5 - 24, subY + subH * 0.5, boxW - 24);
+    }
+
+    ctx.font = `500 17px ${FONT}`;
+    ctx.fillStyle = 'rgba(180, 200, 225, 0.68)';
+    ctx.fillText('来源：xiongxian.gov.cn · 边界：官方WGS-84 · 卫星影像：Copernicus Sentinel-2 · 2025（EOX 制作）', W * 0.5 - 20, 1538);
+    ctx.restore();
+  }
+
+  function drawScene(sec) {
+    const s = TIMELINE.sentences;
+    const cam = getCamera(sec);
+
+    const bg = ctx.createRadialGradient(W * 0.5, cam.cy, 80, W * 0.5, H * 0.5, H * 0.8);
+    bg.addColorStop(0, '#0C1A32');
+    bg.addColorStop(0.55, '#071020');
+    bg.addColorStop(1, '#030710');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    if (SAT_IMG) {
+      const pTopLeft = projM(SAT_X0, SAT_Y0, cam);
+      const sw = SAT_TW * cam.tilePx;
+      const sh = SAT_TH * cam.tilePx;
+      ctx.save();
+      ctx.globalAlpha = 0.84;
+      ctx.drawImage(SAT_IMG, pTopLeft.x, pTopLeft.y, sw, sh);
+      ctx.fillStyle = 'rgba(7, 16, 32, 0.28)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(125, 196, 255, 0.08)';
+    ctx.lineWidth = 1;
+    for (let lon = 115.5; lon <= 116.4; lon += 0.05) {
+      const mx = mercX(lon);
+      const p0 = projM(mx, mercY(38.65), cam), p1 = projM(mx, mercY(39.25), cam);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    }
+    for (let lat = 38.7; lat <= 39.2; lat += 0.05) {
+      const my = mercY(lat);
+      const p0 = projM(mercX(115.45), my, cam), p1 = projM(mercX(116.45), my, cam);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    }
+    ctx.restore();
+
+    drawOfficialBoundaries(sec, cam, s);
+    drawMapOverlays(sec, cam, s);
+
+    // 顶部 HUD
+    const curActIdx = getActIndex(sec, s);
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 13, 26, 0.84)';
+    ctx.fillRect(0, 0, W, 146);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(CARD_X, 138); ctx.lineTo(CARD_X + CARD_W, 138); ctx.stroke();
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#E04F33';
+    ctx.beginPath(); ctx.arc(CARD_X + 12, 92, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `800 24px ${FONT}`;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText('淀边儿生活 · 空间档案 #03', CARD_X + 32, 92);
+
+    ctx.textAlign = 'right';
+    ctx.font = `700 20px monospace`;
+    ctx.fillStyle = '#7DD3FC';
+    ctx.fillText(`${cam.lat.toFixed(3)}°N ${cam.lon.toFixed(3)}°E  |  0${curActIdx + 1}/06`, CARD_X + CARD_W, 92);
+    ctx.restore();
+
+    drawActs(sec, s);
+    drawSubtitlesAndFooter(sec);
+  }
+
+  window.__initCinema = async (timelineData, satDataUrl, geoData, k1AxisData, k1EastData) => {
+    if (timelineData) TIMELINE = timelineData;
+    if (geoData) prepareGeo(geoData);
+    if (k1AxisData && k1AxisData.polylineWgs84) {
+      K1_AXIS_M = k1AxisData.polylineWgs84.map(([lo, la]) => [mercX(lo), mercY(la)]);
+    }
+    if (k1EastData && k1EastData.polylineWgs84) {
+      K1_EAST_M = k1EastData.polylineWgs84.map(([lo, la]) => [mercX(lo), mercY(la)]);
+    }
+    if (satDataUrl) {
+      const img = new Image();
+      img.src = satDataUrl;
+      await img.decode();
+      SAT_IMG = img;
+    }
+    return true;
+  };
+
+  window.renderAt = (sec) => {
+    drawScene(sec);
+    return canvas.toDataURL('image/jpeg', 0.94);
+  };
+})();
+</script>
+</body>
+</html>
